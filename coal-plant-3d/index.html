@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file: 'unsafe-inline'; style-src 'self' file: 'unsafe-inline'; img-src 'self' file: data: blob:; font-src 'self' file: data:; connect-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'none';">
+  <title>燃煤电厂 · 系统剖面与能量流</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2316251a'/%3E%3Cpath d='M7 22h18' stroke='%23f4ae32' stroke-width='2.4' stroke-linecap='round'/%3E%3Cpath d='M9 22V13l5-3v12' fill='none' stroke='%23f4ae32' stroke-width='2.2' stroke-linejoin='round'/%3E%3Cpath d='M17 22V9l7 4v9' fill='none' stroke='%237fd6c8' stroke-width='2.2' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="./styles.css?v=9">
+</head>
+<body class="theme-light">
+  <canvas id="scene" aria-label="燃煤电厂设备的交互式三维场景"></canvas>
+
+  <div id="label-layer" aria-hidden="true"></div>
+  <svg id="leader-layer" aria-hidden="true"></svg>
+
+  <main id="hud" aria-label="运行参数与场景图层控制">
+    <header class="hud-header">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <span></span><span></span><span></span>
+        </div>
+        <div>
+          <p class="eyebrow">COAL-FIRED PLANT / SYSTEM CUTAWAY</p>
+          <h1>燃煤电厂 · 系统与能量流</h1>
+        </div>
+      </div>
+
+      <div class="hud-actions">
+        <div class="layer-controls" role="group" aria-label="场景图层">
+          <button class="layer-toggle" id="energy-toggle" type="button" aria-pressed="false">
+            <span class="toggle-swatch toggle-swatch--energy" aria-hidden="true"></span>
+            能量流
+          </button>
+          <button class="layer-toggle is-on" id="boiler-clip" type="button" aria-pressed="true">
+            <span class="toggle-swatch toggle-swatch--cut" aria-hidden="true"></span>
+            锅炉剖切
+          </button>
+          <button class="layer-toggle is-on" id="turbine-clip" type="button" aria-pressed="true">
+            <span class="toggle-swatch toggle-swatch--cut" aria-hidden="true"></span>
+            汽轮机剖切
+          </button>
+          <button class="layer-toggle" id="overview-toggle" type="button" aria-pressed="false">
+            <span class="toggle-swatch toggle-swatch--overview" aria-hidden="true"></span>
+            全景沙盘
+          </button>
+        </div>
+
+        <!-- 一键切换：明亮实景 ↔ 暗黑赛博（只改视觉，不动设备坐标与负荷联动） -->
+        <button class="theme-toggle" id="theme-toggle" type="button" aria-pressed="false" data-theme="light">
+          <span class="theme-toggle__dot" aria-hidden="true"></span>
+          <span class="theme-toggle__text">切换风格</span>
+          <em class="theme-toggle__mode">明亮实景</em>
+        </button>
+      </div>
+    </header>
+
+    <div class="hud-grid">
+      <section class="panel-section controls" aria-label="运行调节">
+        <div class="slider-field">
+          <div class="field-head">
+            <label for="load-slider">负荷 <span>50–100%</span></label>
+            <output id="load-value" for="load-slider">100%</output>
+          </div>
+          <input id="load-slider" class="range range--load" type="range" min="50" max="100" step="1" value="100">
+        </div>
+
+        <div class="slider-field">
+          <div class="field-head">
+            <label for="air-slider">配风 <span>60–140%</span></label>
+            <output id="air-value" for="air-slider">100%</output>
+          </div>
+          <input id="air-slider" class="range range--air" type="range" min="60" max="140" step="1" value="100">
+        </div>
+
+        <div class="tier-field">
+          <div class="field-head">
+            <span class="field-label">排放档位</span>
+          </div>
+          <div class="segmented" id="tier-buttons" role="group" aria-label="排放档位">
+            <button class="segment" id="tier-ultra" type="button" data-tier="ultra" aria-pressed="false">超低排放</button>
+            <button class="segment is-active" id="tier-advanced" type="button" data-tier="advanced" aria-pressed="true">先进机组</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel-section readouts" aria-label="运行读数">
+        <div class="metric-grid">
+          <div class="metric">
+            <span>当前负荷</span>
+            <div><strong id="load-readout">100.0</strong><em>%</em></div>
+          </div>
+          <div class="metric">
+            <span>供电煤耗</span>
+            <div><strong id="coal-value">257.24</strong><em>gce/kWh</em></div>
+          </div>
+          <div class="metric">
+            <span>全厂效率</span>
+            <div><strong id="efficiency-value">47.75</strong><em>%</em></div>
+          </div>
+          <div class="metric metric--emission">
+            <span>SO₂</span>
+            <div><strong id="so2-value">1.6</strong><em>mg/Nm³</em></div>
+          </div>
+          <div class="metric metric--emission">
+            <span>NOx</span>
+            <div><strong id="nox-value">10.8</strong><em>mg/Nm³</em></div>
+          </div>
+          <div class="metric metric--emission">
+            <span>颗粒物</span>
+            <div><strong id="dust-value">0.25</strong><em>mg/Nm³</em></div>
+          </div>
+        </div>
+        <p class="limit-line" id="limit-line">限值 SO₂ ≤ 1.9 · NOx ≤ 13.2 · 颗粒物 ≤ 0.3 mg/Nm³</p>
+      </section>
+
+      <aside class="panel-section legend" aria-label="系统图例">
+        <span class="legend-title">系统图例</span>
+        <div class="legend-list">
+          <div class="legend-item"><i class="swatch swatch--water" aria-hidden="true"></i><span>水汽循环</span></div>
+          <div class="legend-item"><i class="swatch swatch--cooling" aria-hidden="true"></i><span>冷却水</span></div>
+          <div class="legend-item"><i class="swatch swatch--flue" aria-hidden="true"></i><span>烟气处理</span></div>
+          <div class="legend-item"><i class="swatch swatch--energy" aria-hidden="true"></i><span>能量流</span></div>
+        </div>
+        <p class="viewport-hint">拖动旋转 · 滚轮 / 双指缩放</p>
+      </aside>
+    </div>
+
+    <p class="model-note">* 模型结构与数据参考国能北仑电厂 9 号 1000MW 机组</p>
+  </main>
+
+  <noscript>此页面需要启用 JavaScript 才能显示三维场景。</noscript>
+
+  <script src="./vendor/three/three.min.js?v=9"></script>
+  <script src="./vendor/three/OrbitControls.js?v=9"></script>
+  <script src="./vendor/three/RGBELoader.js?v=9"></script>
+  <script src="./assets/hdr/env-plant-sky.js?v=9"></script>
+  <!-- 后期处理（three r147 官方 examples 经典脚本，已本地化到 vendor/） -->
+  <script src="./vendor/three/shaders/CopyShader.js?v=9"></script>
+  <script src="./vendor/three/postprocessing/EffectComposer.js?v=9"></script>
+  <script src="./vendor/three/postprocessing/ShaderPass.js?v=9"></script>
+  <script src="./vendor/three/postprocessing/MaskPass.js?v=9"></script>
+  <script src="./vendor/three/postprocessing/RenderPass.js?v=9"></script>
+  <script src="./vendor/three/shaders/LuminosityHighPassShader.js?v=9"></script>
+  <script src="./vendor/three/postprocessing/UnrealBloomPass.js?v=9"></script>
+  <script src="./main.js?v=9"></script>
+</body>
+</html>
