@@ -1,0 +1,1979 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>DJI Osmo Action 4 · 3D 结构拆解</title>
+<style>
+  :root {
+    --teal: #4fd8de;
+    --teal-hi: #8ff4f7;
+    --teal-dim: rgba(79, 216, 222, 0.4);
+    --ink: #d5edf4;
+    --ink-2: rgba(163, 202, 216, 0.62);
+    --ink-3: rgba(138, 178, 194, 0.42);
+    --amber: #e0a24c;
+    --line: rgba(112, 190, 214, 0.16);
+    --line-hi: rgba(112, 200, 224, 0.3);
+    --panel-bg: linear-gradient(180deg, rgba(9, 19, 27, 0.78), rgba(5, 11, 17, 0.72));
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body {
+    margin: 0;
+    height: 100%;
+    overflow: hidden;
+    background:
+      radial-gradient(1200px 820px at 46% 40%, #0e1e2a 0%, #08111a 40%, #04070c 78%, #020408 100%);
+    color: var(--ink);
+    font-family: "Bahnschrift", "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  canvas { display: block; position: fixed; inset: 0; z-index: 1; }
+
+  /* 压角暗角：让四角沉下去，中央模型浮起来 */
+  #vignette {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 2;
+    background: radial-gradient(ellipse 74% 66% at 50% 46%, rgba(0, 0, 0, 0) 40%, rgba(1, 3, 6, 0.62) 100%);
+  }
+
+  /* CSS2D 标签层：盖在画面之上、面板之下 */
+  #labels { position: fixed; inset: 0; pointer-events: none; z-index: 4; }
+
+  /* ============================ 顶栏 ============================ */
+  .hdr {
+    position: fixed;
+    left: 26px;
+    top: 18px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    z-index: 10;
+  }
+  .hdr .badge {
+    width: 44px;
+    height: 44px;
+    flex: none;
+    display: grid;
+    place-items: center;
+    border-radius: 11px;
+    border: 1px solid var(--line-hi);
+    background: linear-gradient(155deg, rgba(79, 216, 222, 0.2), rgba(79, 216, 222, 0.03));
+    box-shadow: 0 0 22px rgba(79, 216, 222, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+    color: var(--teal-hi);
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+  }
+  .hdr h1 {
+    margin: 0;
+    font-size: 17px;
+    font-weight: 600;
+    letter-spacing: 0.16em;
+    color: #eafcff;
+    text-shadow: 0 0 18px rgba(79, 216, 222, 0.3);
+  }
+  .hdr p {
+    margin: 3px 0 0;
+    font-size: 9px;
+    letter-spacing: 0.26em;
+    color: var(--ink-3);
+  }
+
+  .chips {
+    position: fixed;
+    right: 24px;
+    top: 22px;
+    display: flex;
+    gap: 8px;
+    z-index: 10;
+  }
+  .chips .chip {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 26px;
+    padding: 0 11px;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    background: rgba(8, 18, 25, 0.62);
+    color: var(--ink-2);
+    font-size: 10px;
+    letter-spacing: 0.06em;
+    white-space: nowrap;
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
+  }
+  .chips .chip i {
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: var(--teal);
+    box-shadow: 0 0 7px rgba(79, 216, 222, 0.9);
+    flex: none;
+  }
+  .chips .chip.is-key {
+    border-color: rgba(79, 216, 222, 0.35);
+    background: rgba(79, 216, 222, 0.08);
+    color: #c8f4f7;
+  }
+
+  /* ============================ 左侧部件清单 ============================ */
+  #list {
+    position: fixed;
+    left: 24px;
+    top: 84px;
+    width: 240px;
+    height: 528px;
+    display: flex;
+    flex-direction: column;
+    padding: 14px 0 12px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--panel-bg);
+    -webkit-backdrop-filter: blur(20px) saturate(130%);
+    backdrop-filter: blur(20px) saturate(130%);
+    box-shadow: 0 26px 60px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.045);
+    z-index: 10;
+  }
+  #list .head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    padding: 0 14px 11px;
+    border-bottom: 1px solid var(--line);
+  }
+  #list .head b {
+    display: block;
+    font-size: 12.5px;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    color: #e6fbff;
+  }
+  #list .head i {
+    display: block;
+    margin-top: 4px;
+    font-size: 8px;
+    font-style: normal;
+    letter-spacing: 0.24em;
+    color: var(--ink-3);
+  }
+  #list .count {
+    flex: none;
+    min-width: 26px;
+    height: 20px;
+    display: grid;
+    place-items: center;
+    padding: 0 6px;
+    border-radius: 5px;
+    border: 1px solid var(--line-hi);
+    background: rgba(79, 216, 222, 0.1);
+    color: var(--teal-hi);
+    font-size: 10px;
+    letter-spacing: 0.06em;
+  }
+
+  #list .rows {
+    flex: 1;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: 6px 0;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(79, 216, 222, 0.35) transparent;
+  }
+  #list .rows::-webkit-scrollbar { width: 3px; }
+  #list .rows::-webkit-scrollbar-thumb {
+    background: rgba(79, 216, 222, 0.36);
+    border-radius: 3px;
+  }
+  #list .rows::-webkit-scrollbar-track { background: transparent; }
+
+  .row {
+    position: relative;
+    width: 100%;
+    height: 42px;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 0 14px;
+    border: 0;
+    border-left: 2px solid transparent;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    transition: background 0.18s ease, border-color 0.18s ease;
+  }
+  .row:hover { background: rgba(79, 216, 222, 0.055); }
+  .row .idx {
+    flex: none;
+    width: 16px;
+    font-size: 9px;
+    letter-spacing: 0.04em;
+    color: var(--ink-3);
+    font-variant-numeric: tabular-nums;
+  }
+  .row .txt { flex: 1; min-width: 0; }
+  .row .txt b {
+    display: block;
+    font-size: 11.5px;
+    font-weight: 500;
+    letter-spacing: 0.05em;
+    color: #cfe6ee;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    transition: color 0.18s ease;
+  }
+  .row .txt i {
+    display: block;
+    margin-top: 2px;
+    font-size: 7.5px;
+    font-style: normal;
+    letter-spacing: 0.14em;
+    color: rgba(130, 170, 188, 0.42);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .row .dot {
+    flex: none;
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: rgba(79, 216, 222, 0.5);
+    box-shadow: 0 0 6px rgba(79, 216, 222, 0.55);
+    transition: all 0.2s ease;
+  }
+  .row.is-active {
+    border-left-color: var(--teal);
+    background: linear-gradient(90deg, rgba(79, 216, 222, 0.14), rgba(79, 216, 222, 0.01) 70%);
+  }
+  .row.is-active .txt b { color: #ffffff; }
+  .row.is-active .idx { color: var(--teal); }
+  .row.is-active .dot {
+    background: var(--teal-hi);
+    box-shadow: 0 0 10px 2px rgba(143, 244, 247, 0.85);
+  }
+
+  #list .prog { padding: 10px 14px 0; border-top: 1px solid var(--line); }
+  #list .prog .ph {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    font-size: 8px;
+    letter-spacing: 0.18em;
+    color: var(--ink-3);
+  }
+  #list .prog .ph b {
+    font-size: 10px;
+    letter-spacing: 0.08em;
+    color: #d9f6fa;
+    font-variant-numeric: tabular-nums;
+  }
+  #list .prog .bar {
+    position: relative;
+    height: 3px;
+    margin-top: 8px;
+    border-radius: 2px;
+    background: rgba(255, 255, 255, 0.08);
+    overflow: hidden;
+  }
+  #list .prog .bar i {
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 100%;
+    border-radius: 2px;
+    background: linear-gradient(90deg, #35c9d2 0%, #56dbe0 62%, #e0a24c 100%);
+    box-shadow: 0 0 12px rgba(79, 216, 222, 0.55);
+    transition: width 0.4s ease;
+  }
+
+  /* ============================ 右侧技术参数 ============================ */
+  #spec {
+    position: fixed;
+    right: 24px;
+    top: 84px;
+    width: 300px;
+    max-height: calc(100vh - 190px);
+    display: flex;
+    flex-direction: column;
+    padding: 14px 16px 0;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--panel-bg);
+    -webkit-backdrop-filter: blur(20px) saturate(130%);
+    backdrop-filter: blur(20px) saturate(130%);
+    box-shadow: 0 26px 60px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.045);
+    overflow: hidden;
+    z-index: 10;
+  }
+  #spec .head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    padding-bottom: 11px;
+    border-bottom: 1px solid var(--line);
+  }
+  #spec .head b {
+    display: block;
+    font-size: 12.5px;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    color: #e6fbff;
+  }
+  #spec .head i {
+    display: block;
+    margin-top: 4px;
+    font-size: 8px;
+    font-style: normal;
+    letter-spacing: 0.24em;
+    color: var(--ink-3);
+  }
+  #spec .tab {
+    flex: none;
+    max-width: 112px;
+    height: 20px;
+    display: grid;
+    place-items: center;
+    padding: 0 9px;
+    border-radius: 5px;
+    border: 1px solid var(--line-hi);
+    background: rgba(79, 216, 222, 0.1);
+    color: var(--teal-hi);
+    font-size: 9.5px;
+    letter-spacing: 0.08em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    transition: all 0.24s ease;
+  }
+  #spec .body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 12px 0 54px;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(79, 216, 222, 0.34) transparent;
+  }
+  #spec .body::-webkit-scrollbar { width: 3px; }
+  #spec .body::-webkit-scrollbar-thumb {
+    background: rgba(79, 216, 222, 0.34);
+    border-radius: 3px;
+  }
+  #spec .body::-webkit-scrollbar-track { background: transparent; }
+
+  #spec .kicker {
+    font-size: 7.5px;
+    letter-spacing: 0.26em;
+    color: rgba(120, 200, 220, 0.55);
+  }
+  #spec .title {
+    margin: 6px 0 0;
+    font-size: 19px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    color: #f2feff;
+    text-shadow: 0 0 22px rgba(79, 216, 222, 0.25);
+  }
+  #spec .desc {
+    margin: 8px 0 0;
+    font-size: 9.5px;
+    line-height: 1.72;
+    letter-spacing: 0.02em;
+    color: var(--ink-2);
+  }
+
+  #spec .cards {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 7px;
+    margin: 13px 0 4px;
+  }
+  #spec .card {
+    padding: 9px 10px 8px;
+    border: 1px solid rgba(112, 190, 214, 0.13);
+    border-radius: 6px;
+    background: linear-gradient(160deg, rgba(79, 216, 222, 0.07), rgba(79, 216, 222, 0.012));
+  }
+  #spec .card b {
+    display: block;
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    color: #ecfdff;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  #spec .card i {
+    display: block;
+    margin-top: 3px;
+    font-size: 8px;
+    font-style: normal;
+    letter-spacing: 0.08em;
+    color: var(--ink-3);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  #spec .table { margin: 8px 0 0; }
+  #spec .tr {
+    display: grid;
+    grid-template-columns: 78px 1fr;
+    gap: 10px;
+    align-items: baseline;
+    padding: 6px 0;
+    border-top: 1px dashed rgba(112, 190, 214, 0.12);
+    font-size: 9.5px;
+  }
+  #spec .tr:first-child { border-top: 0; }
+  #spec .tr .k { color: var(--ink-3); letter-spacing: 0.06em; white-space: nowrap; }
+  #spec .tr .v {
+    color: #dceff5;
+    text-align: right;
+    letter-spacing: 0.02em;
+    font-variant-numeric: tabular-nums;
+  }
+
+  #spec .toast {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 10px 16px 11px 13px;
+    border-left: 2px solid var(--amber);
+    background:
+      repeating-linear-gradient(135deg, rgba(224, 162, 76, 0.05) 0 6px, rgba(224, 162, 76, 0) 6px 12px),
+      linear-gradient(180deg, rgba(10, 20, 27, 0.86), rgba(8, 16, 22, 0.96));
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
+    font-size: 9.5px;
+    letter-spacing: 0.02em;
+    color: #cfe4ec;
+  }
+  #spec .toast .ti { color: var(--amber); font-size: 10px; flex: none; }
+  #spec .toast span.tx { flex: 1; min-width: 0; }
+  #spec .toast .tp {
+    flex: none;
+    font-size: 8.5px;
+    color: rgba(160, 200, 215, 0.6);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* ============================ 底部操作条 ============================ */
+  #dock {
+    position: fixed;
+    left: 24px;
+    right: 24px;
+    bottom: 18px;
+    height: 50px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 0 14px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: linear-gradient(180deg, rgba(9, 19, 27, 0.72), rgba(5, 11, 17, 0.68));
+    -webkit-backdrop-filter: blur(18px) saturate(130%);
+    backdrop-filter: blur(18px) saturate(130%);
+    box-shadow: 0 18px 46px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+    z-index: 10;
+  }
+  #dock .hints {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 9.5px;
+    letter-spacing: 0.04em;
+    color: var(--ink-3);
+    white-space: nowrap;
+    overflow: hidden;
+  }
+  #dock .key {
+    padding: 3px 7px;
+    border-radius: 4px;
+    border: 1px solid rgba(112, 190, 214, 0.22);
+    background: rgba(255, 255, 255, 0.035);
+    color: var(--ink-2);
+    font-size: 9px;
+    letter-spacing: 0.06em;
+  }
+  #dock .acts { display: flex; gap: 7px; flex: none; }
+  #dock .acts button {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 30px;
+    padding: 0 12px;
+    border-radius: 6px;
+    border: 1px solid rgba(112, 190, 214, 0.18);
+    background: rgba(255, 255, 255, 0.028);
+    color: var(--ink-2);
+    font: inherit;
+    font-size: 10px;
+    letter-spacing: 0.08em;
+    cursor: pointer;
+    transition: all 0.18s ease;
+  }
+  #dock .acts button:hover {
+    border-color: rgba(79, 216, 222, 0.45);
+    background: rgba(79, 216, 222, 0.1);
+    color: #dffbff;
+  }
+  #dock .acts button.on {
+    border-color: rgba(79, 216, 222, 0.55);
+    background: rgba(79, 216, 222, 0.13);
+    color: var(--teal-hi);
+    box-shadow: 0 0 16px rgba(79, 216, 222, 0.18), inset 0 0 12px rgba(79, 216, 222, 0.08);
+  }
+  #dock .acts button svg { width: 12px; height: 12px; display: block; }
+
+  /* ============================ 3D 标签 ============================ */
+  .label3d {
+    position: absolute;
+    pointer-events: none;
+    color: #cfeaf3;
+    font-size: 10px;
+    line-height: 1;
+    letter-spacing: 0.04em;
+    transition: opacity 0.25s ease;
+  }
+  .label3d .anchor {
+    position: absolute;
+    left: -2.5px;
+    top: -2.5px;
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: var(--teal-hi);
+    box-shadow: 0 0 9px rgba(127, 240, 244, 0.95), 0 0 2px #ffffff;
+  }
+  .label3d .stub {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 24px;
+    height: 1px;
+    transform-origin: 0 50%;
+    background: linear-gradient(90deg, rgba(127, 240, 244, 0.8), rgba(127, 240, 244, 0.14));
+  }
+  .label3d .card {
+    position: absolute;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 8px;
+    border-radius: 3px;
+    border: 1px solid rgba(127, 200, 220, 0.2);
+    background: rgba(8, 16, 23, 0.84);
+    -webkit-backdrop-filter: blur(6px);
+    backdrop-filter: blur(6px);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
+    white-space: nowrap;
+    transform-origin: 50% 100%;
+    /* 只过渡视觉属性：margin 是标签避让用来挪位的，绝对不能带过渡，
+       否则量到的永远是动画中间态，避让会算错 */
+    transition: background-color 0.22s ease, border-color 0.22s ease,
+                box-shadow 0.22s ease, padding 0.22s ease, color 0.22s ease;
+  }
+  .label3d .card .t { color: #dff6fb; font-size: 10px; }
+  .label3d .card .m,
+  .label3d .card .h { display: none; }
+
+  /* 四正向 */
+  .label3d[data-side="r"] .card { left: 25px; top: -12px; }
+  .label3d[data-side="l"] .card { right: 25px; top: -12px; }
+  .label3d[data-side="l"] .stub { transform: rotate(180deg); }
+  .label3d[data-side="u"] .card { bottom: 23px; left: 0; transform: translateX(-50%); }
+  .label3d[data-side="u"] .stub { transform: rotate(-90deg); }
+  .label3d[data-side="d"] .card { top: 23px; left: 0; transform: translateX(-50%); }
+  .label3d[data-side="d"] .stub { transform: rotate(90deg); }
+
+  /* 四斜向 */
+  .label3d[data-side="ur"] .stub { transform: rotate(-45deg); }
+  .label3d[data-side="ur"] .card { left: 17px; bottom: 17px; }
+  .label3d[data-side="ul"] .stub { transform: rotate(-135deg); }
+  .label3d[data-side="ul"] .card { right: 17px; bottom: 17px; }
+  .label3d[data-side="dr"] .stub { transform: rotate(45deg); }
+  .label3d[data-side="dr"] .card { left: 17px; top: 17px; }
+  .label3d[data-side="dl"] .stub { transform: rotate(135deg); }
+  .label3d[data-side="dl"] .card { right: 17px; top: 17px; }
+
+  /* 选中态：卡片展开成「名称 + 规格 + 提示」 */
+  .label3d.is-active { z-index: 3; }
+  .label3d.is-active .card {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+    padding: 7px 10px;
+    border-radius: 4px;
+    border-color: rgba(127, 240, 244, 0.5);
+    background: rgba(9, 24, 31, 0.93);
+    box-shadow: 0 0 0 1px rgba(127, 240, 244, 0.12), 0 10px 30px rgba(0, 0, 0, 0.6), 0 0 26px rgba(60, 220, 230, 0.22);
+  }
+  .label3d.is-active .card .t { font-size: 11px; font-weight: 600; color: #ffffff; }
+  .label3d.is-active .card .m {
+    display: block;
+    font-size: 9px;
+    letter-spacing: 0.04em;
+    color: rgba(151, 231, 240, 0.85);
+    font-variant-numeric: tabular-nums;
+  }
+  .label3d.is-active .card .h {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-top: 1px;
+    padding-top: 4px;
+    border-top: 1px solid rgba(127, 240, 244, 0.16);
+    font-size: 8px;
+    letter-spacing: 0.1em;
+    color: rgba(160, 200, 215, 0.6);
+  }
+  .label3d.is-active .anchor {
+    box-shadow: 0 0 12px 3px rgba(127, 240, 244, 0.9), 0 0 3px #ffffff;
+  }
+  .label3d.is-hidden { opacity: 0; }
+
+  @media (max-width: 1180px) {
+    #list { width: 208px; }
+    #spec { width: 262px; }
+    .chips .chip:nth-child(n + 3) { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<div id="vignette"></div>
+
+<header class="hdr">
+  <div class="badge">04</div>
+  <div>
+    <h1>OSMO ACTION 4</h1>
+    <p>3D 结构拆解 · EXPLODED VIEW</p>
+  </div>
+</header>
+
+<div class="chips">
+  <div class="chip is-key"><i></i>13 部件</div>
+  <div class="chip"><i></i>1/1.3" CMOS</div>
+  <div class="chip"><i></i>4K / 120FPS</div>
+  <div class="chip"><i></i>WEBGL</div>
+</div>
+
+<aside id="list">
+  <div class="head">
+    <div>
+      <b>部件清单</b>
+      <i>COMPONENT LIST</i>
+    </div>
+    <div class="count">13</div>
+  </div>
+  <div class="rows"></div>
+  <div class="prog">
+    <div class="ph"><span>TEARDOWN PROGRESS</span><b id="progress-value">0 / 12</b></div>
+    <div class="bar"><i id="progress-fill"></i></div>
+  </div>
+</aside>
+
+<aside id="spec">
+  <div class="head">
+    <div>
+      <b>技术参数</b>
+      <i>SPECIFICATIONS</i>
+    </div>
+    <div class="tab" id="spec-tab">整机</div>
+  </div>
+  <div class="body" id="spec-body"></div>
+  <div class="toast">
+    <span class="ti">◈</span>
+    <span class="tx" id="toast-text">点击左侧部件查看结构说明</span>
+    <span class="tp" id="toast-page">1 / 13</span>
+  </div>
+</aside>
+
+<div id="dock">
+  <div class="hints">
+    <span class="key">左键拖拽</span>旋转视角
+    <span class="key">滚轮</span>缩放
+    <span class="key">单击</span>部件拆解
+  </div>
+  <div class="acts">
+    <button type="button" id="btn-rotate" aria-pressed="false">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20 4v4h-4"/></svg>
+      自动旋转
+    </button>
+    <button type="button" id="btn-label" class="on" aria-pressed="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h18"/><path d="M7 12h10"/><path d="M10 17h4"/></svg>
+      标注
+    </button>
+    <button type="button" id="btn-explode" class="on" aria-pressed="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+      全部拆解
+    </button>
+    <button type="button" id="btn-reset">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4h4"/></svg>
+      恢复
+    </button>
+  </div>
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+
+// =============================================================================
+// 尺度约定：1 世界单位 = 10 mm（1:10）。机身 70.5 × 44.2 × 32.8 mm 为中心
+// 基准件，其余零件都挂在这套坐标里；拆解只是给每个零件加一个位移，
+// 不改变任何零件的建模坐标。
+// =============================================================================
+
+const BODY_W = 7.05;
+const BODY_H = 4.42;
+const BODY_D = 3.28;
+
+const HALF_W = BODY_W / 2;   // 3.525
+const HALF_H = BODY_H / 2;   // 2.21
+const HALF_D = BODY_D / 2;   // 1.64
+
+const LENS_CX = 1.6;
+const LENS_CY = 0.4;
+const LENS_CZ = HALF_D + 0.02;      // 1.66 镜头筒中心
+const LENS_R = 1.2;
+const LENS_DEPTH = 0.6;
+const LENS_FACE = LENS_CZ + LENS_DEPTH / 2;   // 1.96 镜头端面
+
+const BASE_Y = -HALF_H - 0.3;       // -2.51 磁吸底座中心
+const FLOOR_Y = BASE_Y - 0.31;      // 地台：底座底面再往下留一线
+
+// 取景：3/4 俯视，相机方向固定，只调距离来框住整个拆解簇
+const CAM_DIR = new THREE.Vector3(6, 5, 8).normalize();
+const CAM_DIST = 31;
+
+const EXPLODE_TIME = 0.8;           // 秒
+const FOCUS_DIST = 0.85;            // 选中零件额外推开的距离
+const DRAG_THRESHOLD = 4;           // 像素：超过即判为拖拽，不触发拆解
+
+// -----------------------------------------------------------------------------
+// 场景 / 相机 / 渲染器
+// -----------------------------------------------------------------------------
+const scene = new THREE.Scene();
+
+const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.1, 400);
+camera.position.copy(CAM_DIR).multiplyScalar(CAM_DIST);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.appendChild(renderer.domElement);
+
+const labelRenderer = new CSS2DRenderer();
+labelRenderer.setSize(innerWidth, innerHeight);
+labelRenderer.domElement.id = 'labels';
+document.body.appendChild(labelRenderer.domElement);
+
+// 环境反射：程序化 RoomEnvironment 烘成 PMREM，低强度参与材质高光
+const pmrem = new THREE.PMREMGenerator(renderer);
+const roomEnv = new RoomEnvironment();
+scene.environment = pmrem.fromScene(roomEnv, 0.05).texture;
+scene.environmentIntensity = 0.5;
+pmrem.dispose();
+if (roomEnv.dispose) roomEnv.dispose();
+
+// -----------------------------------------------------------------------------
+// 灯光：主光从正面偏左压下来（对应参考视频里最亮的那一面），
+// 右侧靠冷色边缘光勾轮廓，底部补一点反射，避免暗面死黑。
+// -----------------------------------------------------------------------------
+const ambientLight = new THREE.AmbientLight(0x8fd0dc, 0.4);
+scene.add(ambientLight);
+
+const keyLight = new THREE.DirectionalLight(0xffffff, 1.24);
+keyLight.position.set(-4, 5, 14);
+keyLight.castShadow = true;
+keyLight.shadow.mapSize.set(2048, 2048);
+keyLight.shadow.camera.near = 4;
+keyLight.shadow.camera.far = 60;
+keyLight.shadow.camera.left = -12;
+keyLight.shadow.camera.right = 12;
+keyLight.shadow.camera.top = 12;
+keyLight.shadow.camera.bottom = -12;
+keyLight.shadow.bias = -0.0004;
+keyLight.shadow.normalBias = 0.03;
+keyLight.shadow.radius = 3;
+scene.add(keyLight);
+
+// 右侧冷边：把 +x 面的轮廓从背景里拔出来
+const rimLight = new THREE.DirectionalLight(0x9beeff, 1.3);
+rimLight.position.set(12, 3, -6);
+scene.add(rimLight);
+
+// 背后补光：防止背面零件贴死在背景上
+const backLight = new THREE.DirectionalLight(0x7fd8e4, 0.7);
+backLight.position.set(-9, 4, -11);
+scene.add(backLight);
+
+// 底部反射光：底座与机身下缘不至于全黑
+const fillLight = new THREE.DirectionalLight(0x2f8fa0, 0.4);
+fillLight.position.set(3, -9, 5);
+scene.add(fillLight);
+
+// -----------------------------------------------------------------------------
+// 材质：青绿平面风。主体是哑光工程塑料，粗糙度偏高、金属度接近 0，
+// 让明暗只靠面朝向分档，接近参考视频的平涂味道。
+// -----------------------------------------------------------------------------
+// 机身正面的微弱竖向渐变：参考视频里那块大平面是「上亮下暗」的。
+// 用贴图会被 box UV 的方向牵着走，所以直接给 shader 打补丁，按世界 Y 压暗，
+// 无论从哪个方向看都成立。
+function applyBodyVerticalGradient(mat, span) {
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uGradTop = { value: new THREE.Color(0xffffff) };
+    shader.uniforms.uGradBottom = { value: new THREE.Color(0xb6c3c8) };
+    shader.uniforms.uGradSpan = { value: span };
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying float vGradY;')
+      .replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\nvGradY = (modelMatrix * vec4(transformed, 1.0)).y;'
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        '#include <common>\nvarying float vGradY;\nuniform vec3 uGradTop;\nuniform vec3 uGradBottom;\nuniform float uGradSpan;'
+      )
+      .replace(
+        '#include <color_fragment>',
+        '#include <color_fragment>\n'
+        + 'float gradH = clamp(vGradY / uGradSpan + 0.5, 0.0, 1.0);\n'
+        + 'diffuseColor.rgb *= mix(uGradBottom, uGradTop, gradH);'
+      );
+  };
+}
+
+const MAT = {
+  body:        new THREE.MeshStandardMaterial({
+    color: 0x0c6a7a,
+    roughness: 0.55,
+    metalness: 0.05,
+    envMapIntensity: 0.7,
+  }),
+  // 电池仓门是同一块塑料，但它会飞出去，不能跟着身上的世界 Y 渐变一起变暗
+  bodyPanel:   new THREE.MeshStandardMaterial({
+    color: 0x0b6272,
+    roughness: 0.55,
+    metalness: 0.05,
+    envMapIntensity: 0.7,
+  }),
+  bodyRecess:  new THREE.MeshStandardMaterial({ color: 0x0a5d6b, roughness: 0.68, metalness: 0.04 }),
+  bodyDark:    new THREE.MeshStandardMaterial({ color: 0x08525e, roughness: 0.6, metalness: 0.06 }),
+  lensBarrel:  new THREE.MeshStandardMaterial({ color: 0x073f4a, roughness: 0.4, metalness: 0.35, envMapIntensity: 1.2 }),
+  lensRing:    new THREE.MeshStandardMaterial({ color: 0x2fa8b6, roughness: 0.3, metalness: 0.5, envMapIntensity: 1.4 }),
+  lensGlass:   new THREE.MeshStandardMaterial({ color: 0x04080d, roughness: 0.08, metalness: 0.9, envMapIntensity: 2.4 }),
+  lensCore:    new THREE.MeshStandardMaterial({ color: 0x061118, emissive: 0x0a3a44, emissiveIntensity: 1.1, roughness: 0.7 }),
+  cover:       new THREE.MeshStandardMaterial({ color: 0x12626f, roughness: 0.22, metalness: 0.25, transparent: true, opacity: 0.78, envMapIntensity: 1.6 }),
+  screen:      new THREE.MeshStandardMaterial({ color: 0x04121a, roughness: 0.14, metalness: 0.55, envMapIntensity: 1.8 }),
+  bezel:       new THREE.MeshStandardMaterial({ color: 0x0d515c, roughness: 0.5, metalness: 0.12 }),
+  pcb:         new THREE.MeshStandardMaterial({ color: 0x074a55, roughness: 0.62, metalness: 0.1 }),
+  chip:        new THREE.MeshStandardMaterial({ color: 0x0c2b34, roughness: 0.45, metalness: 0.3 }),
+  battery:     new THREE.MeshStandardMaterial({ color: 0x063d47, roughness: 0.58, metalness: 0.12 }),
+  button:      new THREE.MeshStandardMaterial({ color: 0x0f6b7a, roughness: 0.42, metalness: 0.2 }),
+  amber:       new THREE.MeshStandardMaterial({ color: 0xd99a3c, roughness: 0.35, metalness: 0.4, emissive: 0x3a2208, emissiveIntensity: 0.8 }),
+  base:        new THREE.MeshStandardMaterial({ color: 0x0a4a56, roughness: 0.45, metalness: 0.4, envMapIntensity: 1.1 }),
+  dark:        new THREE.MeshStandardMaterial({ color: 0x061218, roughness: 0.5, metalness: 0.2 }),
+};
+
+// 镜头玻璃：圆柱端面的 UV 是「圆内接于方形」，一张径向渐变贴上去正好落在镜片上，
+// 纯黑的圆盘会比参考视频闷，加一点从中心到边缘的冷光过渡。
+function makeLensGradient() {
+  const S = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = S;
+  const ctx = canvas.getContext('2d');
+  const g = ctx.createRadialGradient(S * 0.42, S * 0.4, S * 0.04, S * 0.5, S * 0.5, S * 0.5);
+  g.addColorStop(0, '#0b2630');
+  g.addColorStop(0.55, '#061419');
+  g.addColorStop(0.92, '#0a333c');
+  g.addColorStop(1, '#0d3f4a');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, S, S);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+MAT.lensGlass.map = makeLensGradient();
+MAT.lensGlass.color.set(0xffffff);
+MAT.lensGlass.metalness = 0.55;
+MAT.lensGlass.envMapIntensity = 2.0;
+
+// 机身那层「上亮下暗」的渐变要挂在 shader 上，材质定义完之后再打补丁
+applyBodyVerticalGradient(MAT.body, BODY_H);
+
+const device = new THREE.Group();
+device.name = 'DJI_OsmoAction4';
+scene.add(device);
+
+// 边缘高光：参考视频里每个零件的棱都亮着一道细线，纯漫反射做不出来。
+// 用 EdgesGeometry 叠一层极淡的加色描边，只描折角明显的边（圆角、圆柱面自动跳过）。
+const EDGE_MAT = new THREE.LineBasicMaterial({
+  color: 0x9bf4fa,
+  transparent: true,
+  opacity: 0.22,
+  depthWrite: false,
+  blending: THREE.AdditiveBlending,
+  toneMapped: false,
+});
+const EDGE_ANGLE = 26;   // 度：小于这个夹角的两面视为同一曲面，不描边
+
+function addEdgeHighlights(root) {
+  root.traverse((o) => {
+    if (!o.isMesh) return;
+    const eg = new THREE.EdgesGeometry(o.geometry, EDGE_ANGLE);
+    if (!eg.attributes.position || eg.attributes.position.count === 0) {
+      eg.dispose();
+      return;
+    }
+    const lines = new THREE.LineSegments(eg, EDGE_MAT);
+    lines.raycast = () => {};   // 不参与拾取，否则 Line 的 threshold 会把点击全吞掉
+    lines.renderOrder = 1;
+    o.add(lines);
+  });
+}
+
+// -----------------------------------------------------------------------------
+// 零件几何。每个零件是一个 Group（组内网格用绝对坐标），
+// 拆解时只改 Group.position，不动任何网格的建模坐标。
+// -----------------------------------------------------------------------------
+function meshOf(geo, mat, cast = true) {
+  const m = new THREE.Mesh(geo, mat);
+  m.castShadow = cast;
+  m.receiveShadow = true;
+  return m;
+}
+
+// 01 机身中框
+function buildBody() {
+  const g = new THREE.Group();
+  const shell = meshOf(new RoundedBoxGeometry(BODY_W, BODY_H, BODY_D, 5, 0.14), MAT.body);
+  shell.position.set(0, 0, 0);
+  g.add(shell);
+  // 背面屏幕开窗：一片极薄的贴面，标出后屏原来的落位
+  const backPad = meshOf(new THREE.BoxGeometry(5.12, 3.72, 0.02), MAT.bodyRecess, false);
+  backPad.position.set(0, 0, -HALF_D - 0.002);
+  g.add(backPad);
+
+  // 顶部两条极细的收边线，给平涂盒子一点结构感
+  for (const z of [-HALF_D + 0.14, HALF_D - 0.14]) {
+    const line = meshOf(new THREE.BoxGeometry(BODY_W - 0.3, 0.012, 0.03), MAT.bodyDark, false);
+    line.position.set(0, HALF_H + 0.001, z);
+    g.add(line);
+  }
+  return g;
+}
+
+// 02 镜头保护盖
+function buildLensCover() {
+  const g = new THREE.Group();
+  const cap = meshOf(new THREE.CylinderGeometry(LENS_R + 0.1, LENS_R + 0.1, 0.14, 64), MAT.cover);
+  cap.rotation.x = Math.PI / 2;
+  cap.position.set(LENS_CX, LENS_CY, LENS_FACE + 0.11);
+  g.add(cap);
+
+  const ring = meshOf(new THREE.TorusGeometry(LENS_R + 0.1, 0.025, 12, 96), MAT.bezel);
+  ring.position.set(LENS_CX, LENS_CY, LENS_FACE + 0.18);
+  g.add(ring);
+  return g;
+}
+
+// 03 前置镜头模组
+function buildLensModule() {
+  const g = new THREE.Group();
+  const barrel = meshOf(new THREE.CylinderGeometry(LENS_R, LENS_R, LENS_DEPTH, 96, 1, true), MAT.lensBarrel);
+  barrel.rotation.x = Math.PI / 2;
+  barrel.position.set(LENS_CX, LENS_CY, LENS_CZ);
+  g.add(barrel);
+
+  const bezel = meshOf(new THREE.TorusGeometry(LENS_R, 0.06, 18, 128), MAT.lensRing);
+  bezel.position.set(LENS_CX, LENS_CY, LENS_FACE - 0.02);
+  g.add(bezel);
+
+  const glass = meshOf(new THREE.CylinderGeometry(LENS_R - 0.13, LENS_R - 0.13, 0.06, 96), MAT.lensGlass);
+  glass.rotation.x = Math.PI / 2;
+  glass.position.set(LENS_CX, LENS_CY, LENS_FACE - 0.09);
+  g.add(glass);
+
+  const core = meshOf(new THREE.CylinderGeometry(0.5, 0.5, 0.02, 48), MAT.lensCore);
+  core.rotation.x = Math.PI / 2;
+  core.position.set(LENS_CX, LENS_CY, LENS_FACE - 0.3);
+  g.add(core);
+
+  // 光圈环 + 中心微光点：把纯黑圆盘拆成能看出层次的光学结构
+  const iris = meshOf(new THREE.TorusGeometry(0.62, 0.028, 10, 96), MAT.lensRing);
+  iris.position.set(LENS_CX, LENS_CY, LENS_FACE - 0.16);
+  g.add(iris);
+
+  const spark = meshOf(new THREE.CylinderGeometry(0.18, 0.18, 0.01, 32), MAT.lensCore);
+  spark.rotation.x = Math.PI / 2;
+  spark.position.set(LENS_CX - 0.24, LENS_CY + 0.3, LENS_FACE - 0.13);
+  g.add(spark);
+  return g;
+}
+
+// 04 影像传感器
+function buildSensor() {
+  const g = new THREE.Group();
+  const board = meshOf(new RoundedBoxGeometry(1.94, 1.64, 0.09, 2, 0.02), MAT.pcb);
+  board.position.set(LENS_CX, LENS_CY, 1.24);
+  g.add(board);
+
+  const die = meshOf(new THREE.BoxGeometry(0.86, 0.72, 0.05), MAT.chip);
+  die.position.set(LENS_CX, LENS_CY, 1.29);
+  g.add(die);
+
+  const wire = meshOf(new THREE.BoxGeometry(1.7, 0.06, 0.06), MAT.amber);
+  wire.position.set(LENS_CX, LENS_CY - 0.62, 1.29);
+  g.add(wire);
+  return g;
+}
+
+// 05 前置触摸屏
+function buildFrontScreen() {
+  const g = new THREE.Group();
+  const bezel = meshOf(new RoundedBoxGeometry(2.2, 2.2, 0.06, 2, 0.05), MAT.bezel);
+  bezel.position.set(-1.2, 0.4, 1.65);
+  g.add(bezel);
+
+  const glass = meshOf(new RoundedBoxGeometry(2.02, 2.02, 0.03, 2, 0.04), MAT.screen);
+  glass.position.set(-1.2, 0.4, 1.672);
+  g.add(glass);
+
+  const strip = meshOf(new THREE.BoxGeometry(0.1, 0.34, 0.02), MAT.amber);
+  strip.position.set(-1.98, -0.28, 1.678);
+  g.add(strip);
+  return g;
+}
+
+// 06 后置触摸屏
+function buildRearScreen() {
+  const g = new THREE.Group();
+  const bezel = meshOf(new RoundedBoxGeometry(5.0, 3.6, 0.06, 2, 0.06), MAT.bezel);
+  bezel.position.set(0, 0, -1.65);
+  g.add(bezel);
+
+  const glass = meshOf(new RoundedBoxGeometry(4.78, 3.38, 0.03, 2, 0.05), MAT.screen);
+  glass.position.set(0, 0, -1.672);
+  g.add(glass);
+
+  // 拆解时后屏会转过来展示背面：背面也做一块深色板，读起来才不像一块素塑料
+  const back = meshOf(new RoundedBoxGeometry(4.86, 3.46, 0.02, 2, 0.05), MAT.dark);
+  back.position.set(0, 0, -1.618);
+  g.add(back);
+
+  const strip = meshOf(new THREE.BoxGeometry(0.1, 1.9, 0.02), MAT.amber);
+  strip.position.set(-2.1, 0, -1.678);
+  g.add(strip);
+
+  const stripBack = meshOf(new THREE.BoxGeometry(0.09, 1.7, 0.02), MAT.amber);
+  stripBack.position.set(-2.05, 0, -1.612);
+  g.add(stripBack);
+  return g;
+}
+
+// 07 录制按键
+function buildRecordButton() {
+  const g = new THREE.Group();
+  const body = meshOf(new THREE.CylinderGeometry(0.55, 0.55, 0.12, 48), MAT.button);
+  body.position.set(-1.8, HALF_H - 0.055, -0.3);
+  g.add(body);
+
+  const dome = meshOf(new THREE.SphereGeometry(0.55, 64, 32), MAT.button);
+  dome.scale.set(1, 0.13, 1);
+  dome.position.set(-1.8, HALF_H - 0.055 + 0.06, -0.3);
+  g.add(dome);
+
+  const ring = meshOf(new THREE.TorusGeometry(0.58, 0.022, 10, 72), MAT.amber);
+  ring.rotation.x = Math.PI / 2;
+  ring.position.set(-1.8, HALF_H - 0.05, -0.3);
+  g.add(ring);
+  return g;
+}
+
+// 08 模式切换键
+function buildQsButton() {
+  const g = new THREE.Group();
+  const key = meshOf(new RoundedBoxGeometry(1.02, 0.16, 0.64, 2, 0.06), MAT.button);
+  key.position.set(1.35, HALF_H + 0.05, -0.72);
+  g.add(key);
+
+  const face = meshOf(new RoundedBoxGeometry(0.7, 0.04, 0.34, 2, 0.04), MAT.dark);
+  face.position.set(1.35, HALF_H + 0.13, -0.72);
+  g.add(face);
+  return g;
+}
+
+// 09 麦克风阵列
+function buildMicArray() {
+  const g = new THREE.Group();
+  const plate = meshOf(new RoundedBoxGeometry(1.24, 0.1, 0.52, 2, 0.05), MAT.bodyDark);
+  plate.position.set(-2.5, HALF_H + 0.02, 0.95);
+  g.add(plate);
+
+  for (const dx of [-0.36, 0, 0.36]) {
+    const hole = meshOf(new THREE.CylinderGeometry(0.075, 0.075, 0.03, 24), MAT.dark, false);
+    hole.position.set(-2.5 + dx, HALF_H + 0.075, 0.95);
+    g.add(hole);
+  }
+  return g;
+}
+
+// 10 电池仓门
+function buildBatteryDoor() {
+  const g = new THREE.Group();
+  const door = meshOf(new RoundedBoxGeometry(0.08, 2.5, 1.92, 2, 0.05), MAT.bodyPanel);
+  door.position.set(HALF_W + 0.02, -0.62, 0.1);
+  g.add(door);
+
+  const notch = meshOf(new THREE.BoxGeometry(0.03, 0.6, 0.09), MAT.dark);
+  notch.position.set(HALF_W + 0.05, -1.55, 0.1);
+  g.add(notch);
+  return g;
+}
+
+// 11 影像处理主板
+function buildMainBoard() {
+  const g = new THREE.Group();
+  const board = meshOf(new RoundedBoxGeometry(3.94, 2.1, 0.09, 2, 0.02), MAT.pcb);
+  board.position.set(-0.1, -0.55, 1.02);
+  g.add(board);
+
+  for (const [dx, dy, w, h] of [[-1.2, 0.42, 0.9, 0.72], [0.15, -0.35, 0.7, 0.56], [1.25, 0.3, 0.5, 0.4]]) {
+    const chip = meshOf(new THREE.BoxGeometry(w, h, 0.07), MAT.chip);
+    chip.position.set(-0.1 + dx, -0.55 + dy, 1.09);
+    g.add(chip);
+  }
+  return g;
+}
+
+// 12 耐寒电池
+function buildBattery() {
+  const g = new THREE.Group();
+  const pack = meshOf(new RoundedBoxGeometry(2.5, 2.72, 1.12, 2, 0.07), MAT.battery);
+  pack.position.set(2.0, -0.45, -0.42);
+  g.add(pack);
+
+  const label = meshOf(new THREE.BoxGeometry(1.5, 0.16, 0.03), MAT.amber);
+  label.position.set(2.0, 0.62, 0.15);
+  g.add(label);
+  return g;
+}
+
+// 13 磁吸快拆底座
+function buildMagneticBase() {
+  const g = new THREE.Group();
+  const plate = meshOf(new RoundedBoxGeometry(6.0, 0.6, BODY_D, 5, 0.12), MAT.base);
+  plate.position.set(0, BASE_Y, 0);
+  g.add(plate);
+
+  const pad = meshOf(new THREE.CylinderGeometry(1.5, 1.5, 0.08, 48), MAT.dark);
+  pad.position.set(0, BASE_Y - 0.3, 0);
+  g.add(pad);
+
+  const slot = meshOf(new THREE.BoxGeometry(2.4, 0.12, 0.22), MAT.amber);
+  slot.position.set(0, BASE_Y + 0.28, 1.2);
+  g.add(slot);
+  return g;
+}
+
+// -----------------------------------------------------------------------------
+// 零件表：顺序即左侧清单顺序；dir 是拆解方向，dist 是拆开后的位移距离。
+// 方向按屏幕感觉挑：屏幕右 ≈ 世界 (0.8, 0, -0.6)，屏幕上 ≈ 世界 +y。
+// -----------------------------------------------------------------------------
+const PART_DEFS = [
+  {
+    id: 'body', cn: '机身中框', en: 'UNIBODY FRAME',
+    r: 0.0, u: 0.0, d: 0.0, spin: [0, 0, 0],
+    build: buildBody,
+    side: 'r',
+    metric: '70.5 × 44.2 × 32.8 mm',
+    desc: '一体化工程塑料中框，内嵌金属骨架。正面留镜头沉台，背面留 2.25 英寸屏幕开窗。',
+    rows: [['尺寸', '70.5 × 44.2 × 32.8 mm'], ['重量', '145 g'], ['防水', '裸机 18 m'], ['材质', '工程塑料 + 金属骨架']],
+    cards: [['70.5×44.2', '长 × 宽 (mm)'], ['32.8', '机身厚度 (mm)'], ['145 g', '整机重量'], ['18 m', '裸机防水']],
+  },
+  {
+    id: 'lensCover', cn: '镜头保护盖', en: 'LENS PROTECTION COVER',
+    r: 2.7, u: 3.5, d: 1.2, spin: [0.42, 0.2, 0],
+    build: buildLensCover,
+    side: 'r',
+    metric: '高透光 PC · 磁吸',
+    desc: '扣在镜头前的透明保护盖，防刮防尘，磁吸结构可徒手拆卸。',
+    rows: [['材质', '高透光 PC'], ['功能', '防刮 / 防尘'], ['结构', '磁吸可拆卸'], ['透光率', '约 98%']],
+    cards: [['PC', '高透光材质'], ['98%', '透光率'], ['磁吸', '拆装方式'], ['Ø26 mm', '镜片口径']],
+  },
+  {
+    id: 'lensModule', cn: '前置镜头模组', en: 'LENS MODULE',
+    r: 5.4, u: -1.2, d: 1.6, spin: [0.26, 0.3, 0],
+    build: buildLensModule,
+    side: 'r',
+    metric: '155° · f/2.8',
+    desc: '超广角定焦镜头，镜筒内藏可拆滤镜螺纹，外圈金属环兼作散热与结构加强。',
+    rows: [['传感器', '1/1.3 英寸 CMOS'], ['光圈', 'f/2.8'], ['视场角', '155°'], ['最近对焦', '0.4 m']],
+    cards: [['155°', '超广角视场'], ['f/2.8', '光圈'], ['0.4 m', '最近对焦'], ['1/1.3"', '适配传感器']],
+  },
+  {
+    id: 'sensor', cn: '影像传感器', en: '1/1.3" CMOS SENSOR', internal: true,
+    r: 3.3, u: -3.4, d: 1.0, spin: [0, 0, 0],
+    build: buildSensor,
+    side: 'r',
+    metric: '1/1.3" · 2.4 μm',
+    desc: '1/1.3 英寸传感器，单像素 2.4 μm，配合影像处理主板输出 4K/120fps。',
+    rows: [['尺寸', '1/1.3 英寸'], ['有效像素', '10 MP'], ['单像素', '2.4 μm'], ['最高视频', '4K/120fps']],
+    cards: [['1/1.3"', '传感器尺寸'], ['10 MP', '有效像素'], ['2.4 μm', '单像素尺寸'], ['4K/120', '最高视频']],
+  },
+  {
+    id: 'frontScreen', cn: '前置触摸屏', en: 'FRONT TOUCHSCREEN',
+    r: -6.2, u: 0.6, d: 0.8, spin: [0, 0.5, 0],
+    build: buildFrontScreen,
+    side: 'l',
+    metric: '1.4" · 320 × 320',
+    desc: '正面的 1.4 英寸方形触摸屏，用于自拍取景与参数设置，与后屏双屏联动。',
+    rows: [['尺寸', '1.4 英寸'], ['分辨率', '320 × 320'], ['亮度', '750 nits'], ['取景', '支持自拍取景']],
+    cards: [['1.4"', '屏幕尺寸'], ['320×320', '分辨率'], ['750', '亮度 (nits)'], ['323', '像素密度 (ppi)']],
+  },
+  {
+    id: 'rearScreen', cn: '后置触摸屏', en: 'REAR TOUCHSCREEN',
+    r: -5.7, u: 3.8, d: -0.6, spin: [0, 0.5, 0],
+    build: buildRearScreen,
+    side: 'u',
+    metric: '2.25" · 360 × 640',
+    desc: '背面 2.25 英寸主屏，支持湿手触控，横竖拍时自动旋转界面。',
+    rows: [['尺寸', '2.25 英寸'], ['分辨率', '360 × 640'], ['亮度', '750 nits'], ['触控', '支持湿手触控']],
+    cards: [['2.25"', '屏幕尺寸'], ['360×640', '分辨率'], ['750', '亮度 (nits)'], ['湿手', '触控支持']],
+  },
+  {
+    id: 'recordButton', cn: '录制按键', en: 'RECORD BUTTON',
+    r: -1.6, u: 5.4, d: 0.6, spin: [0, 0, 0],
+    build: buildRecordButton,
+    side: 'u',
+    metric: '拍照 / 录像切换',
+    desc: '顶部大按键，长按开机，单击开始/停止录制，凹槽内嵌密封硅胶圈。',
+    rows: [['位置形态', '顶部大按键'], ['功能', '拍照 / 录像切换'], ['密封', '密封硅胶圈'], ['手感', '段落式回弹']],
+    cards: [['拍照 / 录像', '主功能'], ['顶部', '按键位置'], ['硅胶圈', '密封结构'], ['段落式', '按键手感']],
+  },
+  {
+    id: 'qsButton', cn: '模式切换键', en: 'QS BUTTON',
+    r: 4.0, u: 5.6, d: 0.6, spin: [0, 0.2, 0],
+    build: buildQsButton,
+    side: 'ur',
+    metric: 'QuickSwitch',
+    desc: 'QuickSwitch 快捷键，一键在拍摄模式与自定义参数集之间切换。',
+    rows: [['位置', '机身顶部'], ['功能', '快速切换拍摄模式'], ['支持', '自定义参数集'], ['行程', '短行程触发']],
+    cards: [['一键', '模式切换'], ['4 组', '自定义参数'], ['顶部', '按键位置'], ['短行程', '触发方式']],
+  },
+  {
+    id: 'micArray', cn: '麦克风阵列', en: 'MICROPHONE ARRAY',
+    r: -6.4, u: 5.2, d: 0.4, spin: [0, 0.3, 0],
+    build: buildMicArray,
+    side: 'ul',
+    metric: '3 麦克风 · 立体声',
+    desc: '三麦克风阵列，支持双声道收音与风噪抑制，配合前屏做声场指向。',
+    rows: [['数量', '3 麦克风'], ['收音', '立体声'], ['降噪', '风噪抑制'], ['指向', '前向增强']],
+    cards: [['3 颗', '麦克风数量'], ['立体声', '收音方式'], ['风噪抑制', '降噪能力'], ['前向', '拾音指向']],
+  },
+  {
+    id: 'batteryDoor', cn: '电池仓门', en: 'BATTERY DOOR',
+    r: 5.9, u: -4.6, d: 1.0, spin: [0, -0.93, 0],
+    build: buildBatteryDoor,
+    side: 'r',
+    metric: '侧开式 · O 形密封圈',
+    desc: '右侧开合式仓门，内压 O 形密封圈，兼作电池与 USB-C 接口的防护盖。',
+    rows: [['结构', '侧开式仓门'], ['密封', 'O 形密封圈'], ['防护', '18 m 裸机防水'], ['支持', '电池快拆更换']],
+    cards: [['侧开式', '开合方式'], ['O 形圈', '密封结构'], ['18 m', '裸机防水'], ['快拆', '换电方式']],
+  },
+  {
+    id: 'mainBoard', cn: '影像处理主板', en: 'IMAGE PROCESSING BOARD', internal: true,
+    r: -2.2, u: -4.9, d: 1.4, spin: [0.15, 0, 0],
+    build: buildMainBoard,
+    side: 'dl',
+    metric: 'H.265 10-bit',
+    desc: '主控板集成影像处理 SoC，负责实时增稳、降噪与 H.265 10-bit 编码。',
+    rows: [['主控', '影像处理 SoC'], ['功能', '实时增稳 / 降噪'], ['编码', 'H.265 10-bit'], ['码流', '最高 130 Mbps']],
+    cards: [['SoC', '影像处理器'], ['H.265', '编码格式'], ['10-bit', '色彩深度'], ['130 Mbps', '最高码流']],
+  },
+  {
+    id: 'battery', cn: '耐寒电池', en: 'EXTREME BATTERY', internal: true,
+    r: 5.1, u: 2.0, d: 0.2, spin: [0, 0.5, 0],
+    build: buildBattery,
+    side: 'r',
+    metric: '1770 mAh · -20°C',
+    desc: '1770 mAh 耐低温电池，-20°C 环境下仍可正常放电，1080p 续航约 160 分钟。',
+    rows: [['容量', '1770 mAh'], ['类型', '耐低温锂电池'], ['工作温度', '-20°C'], ['续航', '约 160 分钟']],
+    cards: [['1770', '容量 (mAh)'], ['-20°C', '工作温度'], ['160 min', '续航 (1080p)'], ['耐低温', '电池类型']],
+  },
+  {
+    id: 'magneticBase', cn: '磁吸快拆底座', en: 'MAGNETIC QUICK-RELEASE BASE',
+    r: 1.2, u: -6.0, d: 0.8, spin: [0, 0, 0],
+    build: buildMagneticBase,
+    side: 'dr',
+    metric: '磁吸 + 卡扣',
+    desc: '底部磁吸快拆底座，兼容 DJI 快拆生态，支持 90° 横竖拍切换。',
+    rows: [['结构', '磁吸 + 卡扣'], ['兼容', 'DJI 快拆生态'], ['旋转', '横竖拍 90°'], ['安装', '一秒快拆']],
+    cards: [['磁吸+卡扣', '固定方式'], ['90°', '横竖拍切换'], ['DJI', '快拆生态'], ['一秒', '拆装耗时']],
+  },
+];
+
+// 拆解排版用「屏幕空间」写：r / u 是零件质心拆开后在屏幕上的绝对落点
+// （相对机身中心，单位是世界单位），d 是朝相机方向推多少（决定谁压住谁）。
+// 1 世界单位 ≈ 35 px（CAM_DIST 27.5 / FOV 45 / 高度 800），
+// 所以 r/u 乘 35 就是像素偏移，排布完全可预期。
+const VIEW_DIR = new THREE.Vector3(6, 5, 8).normalize();
+const VIEW_RIGHT = new THREE.Vector3(0.8, 0, -0.6).normalize();
+const VIEW_UP = new THREE.Vector3().crossVectors(VIEW_DIR, VIEW_RIGHT).normalize();
+
+// 把「想放在屏幕哪」换算成世界位移：装配位的屏幕投影 + 目标落点之差
+function layoutOffset(center, r, u, d) {
+  const baseR = center.dot(VIEW_RIGHT);
+  const baseU = center.dot(VIEW_UP);
+  return new THREE.Vector3()
+    .addScaledVector(VIEW_RIGHT, r - baseR)
+    .addScaledVector(VIEW_UP, u - baseU)
+    .addScaledVector(VIEW_DIR, d);
+}
+
+const parts = PART_DEFS.map((def, index) => {
+  const root = new THREE.Group();
+  root.name = def.id;
+
+  // 组内网格用绝对坐标；外面再套一层以零件质心为原点的 pivot，
+  // 这样 spin 是「原地转」，不会绕机身中心甩出去。
+  const inner = def.build();
+  inner.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(inner);
+  const center = box.getCenter(new THREE.Vector3());
+  addEdgeHighlights(inner);
+  const pivot = new THREE.Group();
+  pivot.position.copy(center);
+  inner.position.copy(center).multiplyScalar(-1);
+  pivot.add(inner);
+  root.add(pivot);
+  device.add(root);
+
+  // 标签锚点落在零件朝 side 那一侧的外缘：把包围盒 8 个角投到屏幕两轴上取包络，
+  // 引线就从零件外缘出发，不会从零件内部穿出来，也不会因为包围盒斜着而算飞。
+  const sx = def.side.includes('r') ? 1 : (def.side.includes('l') ? -1 : 0);
+  const sy = def.side.includes('u') ? 1 : (def.side.includes('d') ? -1 : 0);
+  let rMin = Infinity; let rMax = -Infinity; let uMin = Infinity; let uMax = -Infinity;
+  for (let i = 0; i < 8; i += 1) {
+    const c = new THREE.Vector3(
+      (i & 1) ? box.max.x : box.min.x,
+      (i & 2) ? box.max.y : box.min.y,
+      (i & 4) ? box.max.z : box.min.z
+    );
+    const cr = c.dot(VIEW_RIGHT);
+    const cu = c.dot(VIEW_UP);
+    if (cr < rMin) rMin = cr;
+    if (cr > rMax) rMax = cr;
+    if (cu < uMin) uMin = cu;
+    if (cu > uMax) uMax = cu;
+  }
+  const cr0 = center.dot(VIEW_RIGHT);
+  const cu0 = center.dot(VIEW_UP);
+  const anchorR = sx > 0 ? rMax : (sx < 0 ? rMin : (rMin + rMax) / 2);
+  const anchorU = sy > 0 ? uMax : (sy < 0 ? uMin : (uMin + uMax) / 2);
+  const anchor = center.clone()
+    .addScaledVector(VIEW_RIGHT, anchorR - cr0)
+    .addScaledVector(VIEW_UP, anchorU - cu0);
+
+  return {
+    ...def,
+    index,
+    root,
+    pivot,
+    center,
+    anchor,
+    offset: layoutOffset(center, def.r, def.u, def.d),
+    t: 0, tt: 0,          // 拆解进度 / 目标
+    f: 0, ft: 0,          // 选中额外推开进度 / 目标
+    shells: [],
+  };
+});
+
+const partById = new Map(parts.map((p) => [p.id, p]));
+
+// -----------------------------------------------------------------------------
+// 地面：一圈圈同心环 + 投影承接面；背景再来一片径向微光
+// -----------------------------------------------------------------------------
+const groundGroup = new THREE.Group();
+scene.add(groundGroup);
+
+for (let i = 0; i < 5; i += 1) {
+  const r = 3.6 + i * 1.7;
+  const pts = [];
+  for (let a = 0; a <= Math.PI * 2 + 0.01; a += Math.PI / 90) {
+    pts.push(new THREE.Vector3(Math.cos(a) * r, FLOOR_Y, Math.sin(a) * r));
+  }
+  const ring = new THREE.LineLoop(
+    new THREE.BufferGeometry().setFromPoints(pts),
+    new THREE.LineBasicMaterial({
+      color: 0x3fd2dc,
+      transparent: true,
+      opacity: 0.16 - i * 0.024,
+      depthWrite: false,
+    })
+  );
+  groundGroup.add(ring);
+}
+
+const shadowFloor = new THREE.Mesh(
+  new THREE.PlaneGeometry(30, 30),
+  new THREE.ShadowMaterial({ color: 0x000000, opacity: 0.4 })
+);
+shadowFloor.rotation.x = -Math.PI / 2;
+shadowFloor.position.y = FLOOR_Y;
+shadowFloor.receiveShadow = true;
+groundGroup.add(shadowFloor);
+
+function makeGlowTexture() {
+  const S = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = S;
+  const ctx = canvas.getContext('2d');
+  const g = ctx.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2);
+  g.addColorStop(0, 'rgba(60, 190, 210, 0.55)');
+  g.addColorStop(0.42, 'rgba(40, 140, 170, 0.18)');
+  g.addColorStop(1, 'rgba(20, 60, 90, 0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, S, S);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+const glow = new THREE.Sprite(
+  new THREE.SpriteMaterial({
+    map: makeGlowTexture(),
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    opacity: 0.72,
+  })
+);
+glow.scale.set(38, 28, 1);
+glow.position.copy(VIEW_DIR).multiplyScalar(-16).add(new THREE.Vector3(0, 1.5, 0));
+scene.add(glow);
+
+// 星点：关掉受雾影响的材质，保持干净的小亮点
+const starCount = 900;
+const starPos = new Float32Array(starCount * 3);
+for (let i = 0; i < starCount; i += 1) {
+  const r = 60 + Math.random() * 70;
+  const theta = Math.random() * Math.PI * 2;
+  const phi = Math.acos(2 * Math.random() - 1);
+  starPos[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+  starPos[i * 3 + 1] = r * Math.cos(phi) * 0.6;
+  starPos[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
+}
+const starGeo = new THREE.BufferGeometry();
+starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
+scene.add(
+  new THREE.Points(
+    starGeo,
+    new THREE.PointsMaterial({
+      color: 0x9fe4ee,
+      size: 0.42,
+      sizeAttenuation: true,
+      transparent: true,
+      opacity: 0.5,
+      depthWrite: false,
+      fog: false,
+    })
+  )
+);
+
+// -----------------------------------------------------------------------------
+// 轨道控制
+// -----------------------------------------------------------------------------
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.07;
+controls.minDistance = 12;
+controls.maxDistance = 42;
+controls.minPolarAngle = 0.25;
+controls.maxPolarAngle = Math.PI - 0.25;
+controls.autoRotateSpeed = 0.9;
+controls.target.set(0, 0, 0);
+controls.update();
+
+camera.lookAt(0, 0, 0);
+const defaultCamPos = camera.position.clone();
+
+// 模型要在左右两块面板之间居中：可用区间 [264, W - 324]，中心比画面中心偏左 30 px
+const VIEW_SHIFT_X = 30;
+const VIEW_SHIFT_Y = 26;
+
+function updateViewOffset() {
+  camera.setViewOffset(innerWidth, innerHeight, VIEW_SHIFT_X, VIEW_SHIFT_Y, innerWidth, innerHeight);
+}
+updateViewOffset();
+
+// -----------------------------------------------------------------------------
+// 常显标签：挂在零件下，拆解时天然跟随；选中时卡片展开
+// -----------------------------------------------------------------------------
+const labelEls = new Map();
+
+for (const part of parts) {
+  const el = document.createElement('div');
+  el.className = 'label3d';
+  el.dataset.side = part.side;
+  el.innerHTML =
+    '<span class="anchor"></span>' +
+    '<span class="stub"></span>' +
+    '<div class="card">' +
+    '<span class="t"></span>' +
+    '<span class="m"></span>' +
+    '<span class="h">◇ 点击拆解</span>' +
+    '</div>';
+  el.querySelector('.t').textContent = part.cn;
+  el.querySelector('.m').textContent = part.metric;
+
+  const label = new CSS2DObject(el);
+  label.position.copy(part.anchor);
+  part.root.add(label);
+  labelEls.set(part.id, el);
+}
+
+// -----------------------------------------------------------------------------
+// 标签避让：卡片彼此压住时，按「从上往下找个空位」把它往下推。
+// 用 margin 而不是 transform 来挪，因为上/下侧的卡片靠 transform: translateX(-50%) 居中，
+// 而 CSS2DRenderer 每帧都在写 label3d 元素的 transform，不能被覆盖。
+// 只在动画停下来之后跑一次，避免每帧量 DOM 掉帧。
+// -----------------------------------------------------------------------------
+let labelsDirty = true;
+
+function relayoutLabels() {
+  // 标注关掉的时候量到的 rect 全是 0，排出来的位置全是错的，直接跳过
+  if (labelRenderer.domElement.style.display === 'none') return;
+  const entries = [...labelEls.values()].filter((el) => !el.classList.contains('is-hidden'));
+  // 选中的那个优先占位，保证它不被别的卡片顶走
+  entries.sort((a, b) => (b.classList.contains('is-active') ? 1 : 0) - (a.classList.contains('is-active') ? 1 : 0));
+  const cards = entries.map((el) => el.querySelector('.card'));
+  for (const card of cards) card.style.marginTop = '0px';
+
+  const PAD = 4;
+  const bottomLimit = innerHeight - 96;
+  const rects = cards.map((c) => c.getBoundingClientRect());
+
+  // 从上到下贪心排：只和「水平方向真会撞上」的卡片比，撞上了就挪到它下面
+  const order = cards.map((_, i) => i).sort((x, y) => rects[x].top - rects[y].top);
+  const placed = [];
+
+  for (const i of order) {
+    const r = rects[i];
+    let top = r.top;
+    let bottom = r.bottom;
+    for (let guard = 0; guard < 10; guard += 1) {
+      const hit = placed.find((p) => r.right > p.left + 1 && r.left < p.right - 1 && bottom > p.top + 1 && top < p.bottom - 1);
+      if (!hit) break;
+      const dy = hit.bottom - top + PAD;
+      top += dy;
+      bottom += dy;
+    }
+    // 推下去会掉出画面，就保持原位（宁可轻微重叠也不要标签飘到框外）
+    const marginTop = bottom <= bottomLimit ? Math.max(0, top - r.top) : 0;
+    cards[i].style.marginTop = `${marginTop}px`;
+    placed.push({ left: r.left, right: r.right, top: r.top + marginTop, bottom: r.bottom + marginTop });
+  }
+}
+
+// -----------------------------------------------------------------------------
+// 选中高亮：共用几何的 BackSide 加色壳，随零件一起动，不改零件本身材质
+// -----------------------------------------------------------------------------
+const shellMat = new THREE.MeshBasicMaterial({
+  color: 0x5ff0f6,
+  transparent: true,
+  opacity: 0.26,
+  side: THREE.BackSide,
+  depthWrite: false,
+  blending: THREE.AdditiveBlending,
+  toneMapped: false,
+});
+
+function ensureShells(part) {
+  if (part.shells.length) return;
+  const meshes = [];
+  part.root.traverse((o) => {
+    if (o.isMesh) meshes.push(o);
+  });
+  for (const mesh of meshes) {
+    const shell = new THREE.Mesh(mesh.geometry, shellMat);
+    shell.userData.isShell = true;
+    shell.castShadow = false;
+    shell.receiveShadow = false;
+    shell.visible = false;
+    shell.renderOrder = 2;
+    mesh.add(shell);
+    part.shells.push(shell);
+  }
+}
+
+// -----------------------------------------------------------------------------
+// 交互状态
+// -----------------------------------------------------------------------------
+let selectedPart = null;
+let labelsVisible = true;
+
+const listRowsEl = document.querySelector('#list .rows');
+const listRows = parts.map((part) => {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'row';
+  btn.dataset.partId = part.id;
+  btn.innerHTML =
+    `<span class="idx">${String(part.index + 1).padStart(2, '0')}</span>` +
+    `<span class="txt"><b>${part.cn}</b><i>${part.en}</i></span>` +
+    '<span class="dot"></span>';
+  btn.addEventListener('click', () => selectPart(part));
+  listRowsEl.append(btn);
+  return btn;
+});
+
+const specBody = document.getElementById('spec-body');
+const specTab = document.getElementById('spec-tab');
+const toastText = document.getElementById('toast-text');
+const toastPage = document.getElementById('toast-page');
+const progressValue = document.getElementById('progress-value');
+const progressFill = document.getElementById('progress-fill');
+
+// 拆解进度按「已拆开的非基准件 / 12」统计（机身中框是基准件，不参与计数）
+const PROGRESS_TOTAL = parts.length - 1;
+let lastProgressText = '';
+
+function updateProgress() {
+  let opened = 0;
+  for (const part of parts) {
+    if (part.id !== 'body' && part.t > 0.98) opened += 1;
+  }
+  const text = `${opened} / ${PROGRESS_TOTAL}`;
+  if (text !== lastProgressText) {
+    lastProgressText = text;
+    progressValue.textContent = text;
+    progressFill.style.width = `${(opened / PROGRESS_TOTAL) * 100}%`;
+  }
+}
+
+function renderSpec(part) {
+  const data = part || null;
+  specBody.replaceChildren();
+
+  const kicker = document.createElement('div');
+  kicker.className = 'kicker';
+  kicker.textContent = data ? data.en : 'DJI OSMO ACTION 4';
+
+  const title = document.createElement('div');
+  title.className = 'title';
+  title.textContent = data ? data.cn : '运动相机整机';
+
+  const desc = document.createElement('p');
+  desc.className = 'desc';
+  desc.textContent = data
+    ? data.desc
+    : '点击模型上的任意部件，或从左侧清单中选择，即可触发拆解动画并查看该模组的结构说明与官方参数。';
+
+  const cards = document.createElement('div');
+  cards.className = 'cards';
+  const cardData = data
+    ? (data.cards || data.rows.slice(0, 4).map(([k, v]) => [v, k]))
+    : [['1/1.3"', 'CMOS 传感器'], ['155°', '超广角视场'], ['4K/120', '最高录制规格'], ['18 m', '裸机防水']];
+  for (const [v, k] of cardData) {
+    const card = document.createElement('div');
+    card.className = 'card';
+    const b = document.createElement('b');
+    b.textContent = v;
+    const i = document.createElement('i');
+    i.textContent = k;
+    card.append(b, i);
+    cards.append(card);
+  }
+
+  const table = document.createElement('div');
+  table.className = 'table';
+  const rows = data ? data.rows : [
+    ['影像传感器', '1/1.3 英寸 CMOS'],
+    ['镜头', '155° · f/2.8'],
+    ['视频', '4K/120fps · 10-bit'],
+    ['视频码流', '最高 130 Mbps'],
+    ['增稳', 'RockSteady 3.0'],
+    ['触控屏', '1.4" · 2.25" 双屏'],
+    ['续航', '160 分钟（1080p）'],
+  ];
+  for (const [k, v] of rows) {
+    const tr = document.createElement('div');
+    tr.className = 'tr';
+    const kk = document.createElement('span');
+    kk.className = 'k';
+    kk.textContent = k;
+    const vv = document.createElement('span');
+    vv.className = 'v';
+    vv.textContent = v;
+    tr.append(kk, vv);
+    table.append(tr);
+  }
+
+  specBody.append(kicker, title, desc, cards, table);
+  specTab.textContent = data ? data.cn : '整机';
+  toastText.textContent = data ? `已拆解：${data.cn}` : '点击左侧部件查看结构说明';
+  toastPage.textContent = data ? `${String(data.index + 1).padStart(2, '0')} / 13` : '01 / 13';
+  specBody.scrollTop = 0;
+}
+
+function syncList(partId) {
+  for (const btn of listRows) btn.classList.toggle('is-active', btn.dataset.partId === partId);
+  for (const [id, el] of labelEls) el.classList.toggle('is-active', id === partId);
+}
+
+// 唯一入口：3D 拾取、清单点击、恢复按钮都走这里
+function selectPart(part) {
+  if (!part || selectedPart === part) {
+    if (selectedPart) selectedPart.ft = 0;
+    selectedPart = null;
+    syncList(null);
+    renderSpec(null);
+    return;
+  }
+  if (selectedPart) selectedPart.ft = 0;
+  selectedPart = part;
+  ensureShells(part);
+  // 选中的零件必须是拆开状态，否则藏在机身里看不见
+  if (part.tt < 1) {
+    part.tt = 1;
+    explodeAll = false;
+    btnExplode.classList.remove('on');
+    btnExplode.setAttribute('aria-pressed', 'false');
+  }
+  part.ft = 1;
+  syncList(part.id);
+  renderSpec(part);
+  labelsDirty = true;
+  const row = listRows[part.index];
+  if (row) row.scrollIntoView({ block: 'nearest' });
+}
+
+// 3D 拾取：命中后往上找到挂在 device 下的那个零件组
+const raycaster = new THREE.Raycaster();
+const pointerNDC = new THREE.Vector2();
+
+function pickPart(clientX, clientY) {
+  const rect = renderer.domElement.getBoundingClientRect();
+  pointerNDC.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+  pointerNDC.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+  raycaster.setFromCamera(pointerNDC, camera);
+  const hits = raycaster.intersectObjects(device.children, true);
+  if (!hits.length) return null;
+  let node = hits[0].object;
+  while (node.parent && node.parent !== device) node = node.parent;
+  return node.parent === device ? partById.get(node.name) || null : null;
+}
+
+let pressed = null;
+
+renderer.domElement.addEventListener('pointerdown', (event) => {
+  if (event.button !== 0) return;
+  pressed = { x: event.clientX, y: event.clientY, id: event.pointerId };
+});
+
+renderer.domElement.addEventListener('pointerup', (event) => {
+  if (!pressed || event.pointerId !== pressed.id) {
+    pressed = null;
+    return;
+  }
+  const dx = event.clientX - pressed.x;
+  const dy = event.clientY - pressed.y;
+  pressed = null;
+  if (Math.hypot(dx, dy) > DRAG_THRESHOLD) return;
+  selectPart(pickPart(event.clientX, event.clientY));
+});
+
+renderer.domElement.addEventListener('pointercancel', () => { pressed = null; });
+
+// -----------------------------------------------------------------------------
+// 底部操作条
+// -----------------------------------------------------------------------------
+const btnRotate = document.getElementById('btn-rotate');
+const btnLabel = document.getElementById('btn-label');
+const btnExplode = document.getElementById('btn-explode');
+const btnReset = document.getElementById('btn-reset');
+
+let explodeAll = true;
+
+function setExplodeAll(on) {
+  explodeAll = on;
+  for (const part of parts) part.tt = on ? 1 : 0;
+  if (!on && selectedPart) {
+    selectedPart.ft = 0;
+    selectedPart = null;
+    syncList(null);
+    renderSpec(null);
+  }
+  btnExplode.classList.toggle('on', on);
+  btnExplode.setAttribute('aria-pressed', String(on));
+  labelsDirty = true;
+}
+
+btnRotate.addEventListener('click', () => {
+  controls.autoRotate = !controls.autoRotate;
+  btnRotate.classList.toggle('on', controls.autoRotate);
+  btnRotate.setAttribute('aria-pressed', String(controls.autoRotate));
+});
+
+btnLabel.addEventListener('click', () => {
+  labelsVisible = !labelsVisible;
+  labelRenderer.domElement.style.display = labelsVisible ? '' : 'none';
+  btnLabel.classList.toggle('on', labelsVisible);
+  btnLabel.setAttribute('aria-pressed', String(labelsVisible));
+  // 重新显示的时候要再排一次：隐藏期间量出来的 rect 全是 0
+  if (labelsVisible) {
+    labelsDirty = true;
+    setTimeout(relayoutLabels, 30);
+  }
+});
+
+btnExplode.addEventListener('click', () => setExplodeAll(!explodeAll));
+
+btnReset.addEventListener('click', () => {
+  camera.position.copy(defaultCamPos);
+  controls.target.set(0, 0, 0);
+  controls.autoRotate = false;
+  // 关掉阻尼再 update 一次，把残余的旋转速度清干净，否则相机会继续飘几帧
+  controls.enableDamping = false;
+  controls.update();
+  controls.enableDamping = true;
+  btnRotate.classList.remove('on');
+  btnRotate.setAttribute('aria-pressed', 'false');
+  setExplodeAll(false);
+  for (const part of parts) {
+    part.t = part.tt;
+    part.f = 0;
+    part.root.position.set(0, 0, 0);
+  }
+  updateProgress();
+  labelsDirty = true;
+});
+
+// -----------------------------------------------------------------------------
+// 动画循环
+// -----------------------------------------------------------------------------
+const easeOutCubic = (t) => 1 - Math.pow(1 - t, 3);
+const clock = new THREE.Clock();
+
+function updateParts(dt) {
+  const step = dt / EXPLODE_TIME;
+  for (const part of parts) {
+    if (part.t !== part.tt) {
+      part.t = part.tt > part.t
+        ? Math.min(part.tt, part.t + step)
+        : Math.max(part.tt, part.t - step);
+    }
+    if (part.f !== part.ft) {
+      const fStep = dt / 0.45;
+      part.f = part.ft > part.f
+        ? Math.min(part.ft, part.f + fStep)
+        : Math.max(part.ft, part.f - fStep);
+    }
+    const k = easeOutCubic(part.t);
+    const fk = easeOutCubic(part.f);
+    part.root.position.copy(part.offset).multiplyScalar(k)
+      .addScaledVector(VIEW_DIR, FOCUS_DIST * fk);
+    part.pivot.rotation.set(part.spin[0] * k, part.spin[1] * k, part.spin[2] * k);
+
+    const shellOn = part.f > 0.02;
+    for (const shell of part.shells) shell.visible = shellOn;
+
+    // 内部件在装配态根本看不见，标签一并收起来，否则右侧会糊成一片
+    if (part.internal) {
+      const hide = part.t < 0.2;
+      if (part.labelHidden !== hide) {
+        part.labelHidden = hide;
+        const el = labelEls.get(part.id);
+        if (el) el.classList.toggle('is-hidden', hide);
+      }
+    }
+  }
+}
+
+function updateShells(elapsed) {
+  const s = 1.025 * (1 + 0.018 * Math.sin(elapsed * 4));
+  for (const part of parts) {
+    for (const shell of part.shells) {
+      if (shell.visible) shell.scale.setScalar(s);
+    }
+  }
+}
+
+renderSpec(null);
+updateProgress();
+
+// 入场：从归位状态自动摊开成参考视频里的拆解视图
+for (const part of parts) part.tt = 1;
+explodeAll = true;
+
+renderer.setAnimationLoop(() => {
+  const dt = Math.min(clock.getDelta(), 0.05);
+  updateParts(dt);
+  updateShells(clock.elapsedTime);
+  updateProgress();
+  controls.update();
+  renderer.render(scene, camera);
+  labelRenderer.render(scene, camera);
+
+  // 所有零件都停稳之后，才重新排一次标签（量 DOM 有代价，别每帧做）
+  if (labelsDirty && parts.every((p) => p.t === p.tt && p.f === p.ft)) {
+    labelsDirty = false;
+    relayoutLabels();
+    // 卡片展开走的是 240ms 的 CSS 过渡，等它长完了再量一遍才算数
+    setTimeout(relayoutLabels, 300);
+  }
+});
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  updateViewOffset();
+  renderer.setSize(innerWidth, innerHeight);
+  labelRenderer.setSize(innerWidth, innerHeight);
+  labelsDirty = true;
+});
+
+// 调试出口（带 THREE，方便在控制台里核算包围盒 / 复核装配）
+window.__OSMO__ = {
+  THREE,
+  scene, camera, renderer, controls, device,
+  parts, partById, selectPart, pickPart, setExplodeAll, relayoutLabels,
+};
+</script>
+</body>
+</html>
