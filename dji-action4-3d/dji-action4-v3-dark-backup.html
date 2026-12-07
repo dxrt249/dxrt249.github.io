@@ -1,0 +1,1573 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>DJI Action 4 - Skeleton</title>
+<style>
+  :root {
+    --cyan: #00e5ff;
+    --cyan-soft: rgba(0, 229, 255, 0.35);
+    --ink: #dbe9f5;
+    --glass: rgba(8, 14, 22, 0.55);
+  }
+  html, body { margin: 0; height: 100%; background: #05080f; overflow: hidden; }
+  canvas { display: block; }
+  /* 极淡暗角：压住画面四角，突出中央模型 */
+  #vignette {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 3;
+    background: radial-gradient(ellipse 72% 62% at 50% 46%, rgba(0, 0, 0, 0) 42%, rgba(0, 0, 0, 0.58) 100%);
+  }
+  #labels { position: absolute; inset: 0; pointer-events: none; z-index: 4; }
+
+  /* ---------- 右侧技术参数面板 ---------- */
+  #panel {
+    position: fixed;
+    top: 50%;
+    right: 24px;
+    width: 260px;
+    padding: 16px 18px 14px;
+    transform: translateY(-50%) translateX(18px);
+    border: 1px solid var(--cyan-soft);
+    border-radius: 14px;
+    background: linear-gradient(180deg, rgba(10, 22, 32, 0.62), rgba(6, 12, 20, 0.58));
+    -webkit-backdrop-filter: blur(20px) saturate(140%);
+    backdrop-filter: blur(20px) saturate(140%);
+    box-shadow: 0 0 0 1px rgba(0, 229, 255, 0.06) inset,
+                0 0 34px rgba(0, 229, 255, 0.12),
+                0 24px 60px rgba(0, 0, 0, 0.55);
+    color: var(--ink);
+    font: 13px/1.5 "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    opacity: 0;
+    pointer-events: none;
+    z-index: 10;
+    transition: opacity 0.26s ease, transform 0.26s ease;
+  }
+  #panel.is-open {
+    opacity: 1;
+    pointer-events: auto;
+    transform: translateY(-50%) translateX(0);
+  }
+  #panel .panel-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin: 0 26px 8px 0;
+  }
+  #panel .panel-kicker {
+    margin: 0;
+    font-size: 9.5px;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: rgba(0, 229, 255, 0.75);
+  }
+  #panel .panel-tag {
+    flex: none;
+    padding: 2px 8px;
+    border: 1px solid rgba(0, 229, 255, 0.35);
+    border-radius: 999px;
+    background: rgba(0, 229, 255, 0.08);
+    color: #8bf2ff;
+    font-size: 9px;
+    letter-spacing: 0.1em;
+    text-shadow: 0 0 10px rgba(0, 229, 255, 0.7);
+  }
+  #panel .panel-title {
+    margin: 0 0 10px;
+    padding-bottom: 9px;
+    border-bottom: 1px solid rgba(0, 229, 255, 0.16);
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    color: #eef8ff;
+    text-shadow: 0 0 18px rgba(0, 229, 255, 0.25);
+  }
+  #panel .panel-rows { margin: 0; padding: 0; list-style: none; }
+  #panel .panel-rows li {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 6px 0;
+    border-top: 1px solid rgba(120, 200, 230, 0.09);
+  }
+  #panel .panel-rows li:first-child { border-top: none; }
+  #panel .panel-rows .k { color: rgba(170, 200, 220, 0.6); white-space: nowrap; font-size: 11px; }
+  #panel .panel-rows .v {
+    color: #e6f6ff;
+    text-align: right;
+    font-size: 11.5px;
+    font-variant-numeric: tabular-nums;
+  }
+  #panel .panel-foot {
+    margin: 10px 0 0;
+    font-size: 10px;
+    line-height: 1.55;
+    color: rgba(140, 170, 195, 0.58);
+  }
+  #panel-close {
+    position: absolute;
+    top: 11px;
+    right: 11px;
+    width: 24px;
+    height: 24px;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    border: 1px solid rgba(0, 229, 255, 0.28);
+    border-radius: 50%;
+    background: rgba(0, 229, 255, 0.06);
+    color: #a9e6f2;
+    font-size: 14px;
+    line-height: 1;
+    cursor: pointer;
+    transition: background 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
+  }
+  #panel-close:hover {
+    background: rgba(0, 229, 255, 0.2);
+    color: #ffffff;
+    box-shadow: 0 0 14px rgba(0, 229, 255, 0.5);
+  }
+
+  /* ---------- 左侧部件清单 ---------- */
+  #part-list {
+    position: fixed;
+    top: 50%;
+    left: 20px;
+    width: 200px;
+    padding: 12px 10px;
+    transform: translateY(-50%);
+    border: 1px solid rgba(0, 229, 255, 0.22);
+    border-radius: 14px;
+    background: linear-gradient(180deg, rgba(10, 22, 32, 0.5), rgba(6, 12, 20, 0.44));
+    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: blur(14px);
+    box-shadow: 0 0 26px rgba(0, 229, 255, 0.08), 0 18px 44px rgba(0, 0, 0, 0.45);
+    color: var(--ink);
+    font: 12px/1.4 "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    box-sizing: border-box;
+    z-index: 10;
+  }
+  #part-list .list-kicker {
+    margin: 2px 6px 10px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    color: #dff6ff;
+    text-shadow: 0 0 14px rgba(0, 229, 255, 0.35);
+  }
+  #part-list .list-kicker span {
+    display: block;
+    margin-top: 3px;
+    font-size: 8.5px;
+    font-weight: 400;
+    letter-spacing: 0.2em;
+    color: rgba(0, 229, 255, 0.62);
+  }
+  #part-list .list-rule {
+    height: 2px;
+    margin: 0 6px 8px;
+    border-radius: 2px;
+    background: linear-gradient(90deg, rgba(0, 229, 255, 0.85), rgba(0, 229, 255, 0));
+    box-shadow: 0 0 10px rgba(0, 229, 255, 0.55);
+  }
+  #part-list button {
+    position: relative;
+    display: block;
+    width: 100%;
+    margin: 2px 0;
+    padding: 7px 10px 7px 16px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    background: transparent;
+    color: rgba(210, 228, 240, 0.82);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    transition: background 0.18s ease, color 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+  }
+  #part-list button::before {
+    content: '';
+    position: absolute;
+    left: 6px;
+    top: 50%;
+    width: 4px;
+    height: 4px;
+    margin-top: -2px;
+    border-radius: 50%;
+    background: rgba(0, 229, 255, 0);
+    box-shadow: 0 0 0 rgba(0, 229, 255, 0);
+    transition: background 0.18s ease, box-shadow 0.18s ease;
+  }
+  #part-list button:hover {
+    background: rgba(0, 229, 255, 0.1);
+    color: var(--cyan);
+    text-shadow: 0 0 12px rgba(0, 229, 255, 0.6);
+  }
+  #part-list button:hover::before {
+    background: var(--cyan);
+    box-shadow: 0 0 10px var(--cyan);
+  }
+  #part-list button.is-active {
+    border-color: rgba(0, 229, 255, 0.55);
+    background: rgba(0, 229, 255, 0.14);
+    color: #ffffff;
+    /* 一条细的青色高光边 */
+    box-shadow: 0 0 0 1px rgba(0, 229, 255, 0.75), 0 0 18px rgba(0, 229, 255, 0.25);
+  }
+  #part-list button.is-active::before {
+    background: var(--cyan);
+    box-shadow: 0 0 10px var(--cyan);
+  }
+  /* 每行左侧的细小 cyan 光条 */
+  #part-list button::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 50%;
+    width: 1.5px;
+    height: 0;
+    border-radius: 1px;
+    background: linear-gradient(180deg, rgba(0, 229, 255, 0), rgba(0, 229, 255, 0.9), rgba(0, 229, 255, 0));
+    transition: height 0.2s ease, top 0.2s ease;
+  }
+  #part-list button:hover::after,
+  #part-list button.is-active::after {
+    height: 72%;
+    top: 14%;
+  }
+
+  /* ---------- 底部操作引导 + 拆解进度 ---------- */
+  #progress {
+    position: fixed;
+    left: 50%;
+    bottom: 56px;
+    width: 300px;
+    transform: translateX(-50%);
+    font: 10px/1.4 "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    letter-spacing: 0.16em;
+    color: rgba(0, 229, 255, 0.7);
+    pointer-events: none;
+    z-index: 10;
+  }
+  #progress .progress-head {
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: 6px;
+    text-transform: uppercase;
+  }
+  #progress .value { color: #b7f8ff; text-shadow: 0 0 12px rgba(0, 229, 255, 0.6); }
+  #progress .progress-track {
+    height: 3px;
+    border-radius: 2px;
+    background: rgba(0, 229, 255, 0.12);
+    overflow: hidden;
+  }
+  #progress .progress-fill {
+    width: 0;
+    height: 100%;
+    border-radius: 2px;
+    background: linear-gradient(90deg, rgba(0, 229, 255, 0.55), var(--cyan));
+    box-shadow: 0 0 12px rgba(0, 229, 255, 0.8);
+    transition: width 0.32s ease;
+  }
+
+  #hint {
+    position: fixed;
+    left: 50%;
+    bottom: 18px;
+    transform: translateX(-50%);
+    margin: 0;
+    padding: 7px 16px;
+    border: 1px solid rgba(0, 229, 255, 0.16);
+    border-radius: 999px;
+    background: rgba(8, 14, 22, 0.5);
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
+    color: rgba(180, 214, 232, 0.75);
+    font: 11.5px/1.4 "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    white-space: nowrap;
+    pointer-events: none;
+    z-index: 10;
+  }
+
+  #reset-view {
+    position: fixed;
+    right: 24px;
+    bottom: 18px;
+    padding: 9px 16px;
+    border: 1px solid rgba(0, 229, 255, 0.32);
+    border-radius: 999px;
+    background: rgba(8, 14, 22, 0.55);
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
+    color: #bfeaf5;
+    font: 11.5px/1.4 "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    letter-spacing: 0.06em;
+    cursor: pointer;
+    z-index: 10;
+    transition: background 0.2s ease, color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+  }
+  #reset-view:hover {
+    border-color: rgba(0, 229, 255, 0.7);
+    background: rgba(0, 229, 255, 0.16);
+    color: #ffffff;
+    box-shadow: 0 0 18px rgba(0, 229, 255, 0.35);
+  }
+
+  /* ---------- CSS2D 悬浮标签 + 引线 ---------- */
+  #labels .label3d {
+    position: relative;
+    width: 0;
+    height: 0;
+    pointer-events: none;
+  }
+  /* 默认只露引线和小圆点，文字卡片隐藏，画面保持干净 */
+  #labels .label-card {
+    position: absolute;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 5px 10px 5px 8px;
+    border: 1px solid rgba(0, 229, 255, 0.3);
+    border-radius: 7px;
+    background: rgba(6, 14, 22, 0.72);
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
+    box-shadow: 0 0 16px rgba(0, 229, 255, 0.16), 0 8px 22px rgba(0, 0, 0, 0.45);
+    white-space: nowrap;
+    opacity: 0;
+    transform: scale(0.92);
+    transition: opacity 0.18s ease, transform 0.18s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+    pointer-events: none;
+  }
+  #labels .label3d.is-active .label-card {
+    opacity: 1;
+    transform: scale(1);
+    border-color: rgba(0, 229, 255, 0.75);
+    box-shadow: 0 0 24px rgba(0, 229, 255, 0.4), 0 8px 22px rgba(0, 0, 0, 0.45);
+  }
+  /* 卡片按 side 往机身外侧偏，绝不压在屏幕/镜头主体上 */
+  #labels .label3d[data-side="r"] .label-card { left: 30px; top: -20px; }
+  #labels .label3d[data-side="l"] .label-card { right: 30px; left: auto; top: -20px; }
+  #labels .label3d[data-side="ul"] .label-card { right: 34px; left: auto; top: -52px; }
+  #labels .label3d[data-side="u"] .label-card { left: -74px; top: -64px; }
+  #labels .label3d[data-side="dl"] .label-card { right: 26px; left: auto; top: 26px; }
+
+  #labels .label-dot {
+    flex: none;
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: var(--cyan);
+    box-shadow: 0 0 9px var(--cyan);
+  }
+  #labels .label-text b {
+    display: block;
+    font: 600 10px/1.3 "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    color: #eaf9ff;
+    letter-spacing: 0.02em;
+  }
+  #labels .label-text i {
+    display: block;
+    font: 8.5px/1.35 "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    font-style: normal;
+    color: rgba(150, 200, 222, 0.66);
+    letter-spacing: 0.02em;
+  }
+  #labels .label-leader {
+    position: absolute;
+    left: 0;
+    top: 0;
+    height: 1px;
+    transform-origin: 0 50%;
+    background: linear-gradient(90deg, rgba(0, 229, 255, 0.04), rgba(0, 229, 255, 0.5));
+    opacity: 0.3;
+    transition: opacity 0.2s ease;
+  }
+  #labels .label3d.is-active .label-leader { opacity: 0.45; }
+  #labels .label3d[data-side="r"] .label-leader { width: 34px; transform: rotate(-33deg); }
+  #labels .label3d[data-side="l"] .label-leader { width: 34px; transform: rotate(-147deg); }
+  #labels .label3d[data-side="ul"] .label-leader { width: 60px; transform: rotate(-125deg); }
+  #labels .label3d[data-side="u"] .label-leader { width: 64px; transform: rotate(-90deg); }
+  #labels .label3d[data-side="dl"] .label-leader { width: 44px; transform: rotate(126deg); }
+
+  #labels .label-anchor {
+    position: absolute;
+    left: -3px;
+    top: -3px;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--cyan);
+    box-shadow: 0 0 10px rgba(0, 229, 255, 0.9);
+  }
+  #labels .label3d.is-active .label-anchor {
+    box-shadow: 0 0 16px rgba(0, 229, 255, 1);
+  }
+</style>
+</head>
+<body>
+<div id="vignette"></div>
+<nav id="part-list" aria-label="部件清单">
+  <p class="list-kicker">部件清单<span>COMPONENT LIST</span></p>
+  <div class="list-rule"></div>
+</nav>
+<aside id="panel" aria-hidden="true">
+  <button id="panel-close" type="button" aria-label="关闭">×</button>
+  <div class="panel-head">
+    <p class="panel-kicker">技术参数 SPECIFICATIONS</p>
+    <span class="panel-tag" id="panel-tag">—</span>
+  </div>
+  <h2 class="panel-title">—</h2>
+  <ul class="panel-rows"></ul>
+  <p class="panel-foot">点击部件拆解 · 再次点击同一部件归位 · 点空白处全部复位</p>
+</aside>
+<div id="progress">
+  <div class="progress-head"><span>TEARDOWN PROGRESS</span><span class="value" id="progress-value">0/0</span></div>
+  <div class="progress-track"><div class="progress-fill" id="progress-fill"></div></div>
+</div>
+<p id="hint">拖拽 旋转视角 | 滚轮 缩放 | 点击部件 拆解 / 查看参数 | 再点部件或空白处复位</p>
+<button id="reset-view" type="button">重置视角</button>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"
+  }
+}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+
+// =============================================================================
+// 尺度约定：1 世界单位 = 10 mm（1:10）。下面所有尺寸、坐标均为直接给定值，
+// 不做任何目测修正；未给定的量一律从已给尺寸派生，并就地注明来源。
+// =============================================================================
+
+const BODY_W = 7.05;   // 机身宽
+const BODY_H = 4.42;   // 机身高
+const BODY_D = 3.28;   // 机身深
+
+const HALF_W = BODY_W / 2;  // 3.525  右侧面 x
+const HALF_H = BODY_H / 2;  // 2.21   顶面 / 底面 y
+const HALF_D = BODY_D / 2;  // 1.64   前面 / 后面 z
+
+// 面板类零件的厚度：未给定，取 0.02 世界单位（0.2 mm 级贴片），
+// 让面板以给定坐标为几何中心、面贴合机身表面。
+const PANEL_T = 0.02;
+const USB_T = 0.06;         // 侧向仓盖厚度，同理取值
+const LENS_DEPTH = 0.60;    // 镜头筒轴向长度：未给定，取直径 2.8 的约 1/5
+const BUTTON_H = 0.30;      // 录制键轴向长度：未给定，取半径 0.55 的约 0.55 倍
+
+// 视觉层常量（只影响渲染表现，不参与任何零件坐标）
+const BG_COLOR = 0x05080f;
+const ACCENT_RED = 0xcc2233;
+const GROUND_Y = -HALF_H - 0.3 - 0.3;  // 磁吸底座底面 y = -2.81
+
+// -----------------------------------------------------------------------------
+// 场景 / 相机 / 渲染器
+// -----------------------------------------------------------------------------
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(BG_COLOR);
+// 雾只用来让地台边缘融进背景；星点材质关闭雾，保持清晰
+scene.fog = new THREE.Fog(BG_COLOR, 18, 45);
+
+const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.1, 500);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.appendChild(renderer.domElement);
+
+// CSS2D 标签层：盖在 canvas 上、所有 DOM 面板之下；本身不吃指针事件
+const labelRenderer = new CSS2DRenderer();
+labelRenderer.setSize(innerWidth, innerHeight);
+labelRenderer.domElement.id = 'labels';
+document.body.appendChild(labelRenderer.domElement);
+
+// PBR 用的环境反射：程序化 RoomEnvironment 烘成 PMREM，低强度参与金属/玻璃反射
+const pmrem = new THREE.PMREMGenerator(renderer);
+const roomEnv = new RoomEnvironment();
+scene.environment = pmrem.fromScene(roomEnv, 0.04).texture;
+scene.environmentIntensity = 0.45;
+pmrem.dispose();
+if (roomEnv.dispose) roomEnv.dispose();
+
+// -----------------------------------------------------------------------------
+// 灯光：4 盏 —— 环境光 / 主方向光（投影）/ 冷色轮廓光 / 底部补光
+// -----------------------------------------------------------------------------
+const ambientLight = new THREE.AmbientLight(0xc9d4e2, 0.25);
+scene.add(ambientLight);
+
+const keyLight = new THREE.DirectionalLight(0xffffff, 2.9);
+keyLight.position.set(6, 10, 8);
+keyLight.castShadow = true;
+keyLight.shadow.mapSize.set(2048, 2048);
+keyLight.shadow.camera.near = 1;
+keyLight.shadow.camera.far = 40;
+keyLight.shadow.camera.left = -9;
+keyLight.shadow.camera.right = 9;
+keyLight.shadow.camera.top = 9;
+keyLight.shadow.camera.bottom = -9;
+keyLight.shadow.bias = -0.0004;
+keyLight.shadow.normalBias = 0.02;
+keyLight.shadow.radius = 2;
+scene.add(keyLight);
+
+// 冷色边缘光压得很低，只从侧后方擦出一圈细高光，不让背景泛蓝
+const rimLight = new THREE.DirectionalLight(0x8fb4d6, 0.5);
+rimLight.position.set(-9, 2.5, -10);
+scene.add(rimLight);
+
+const fillLight = new THREE.DirectionalLight(0x6f86a8, 0.5);
+fillLight.position.set(2.5, -8, 4.5);
+scene.add(fillLight);
+
+// 科幻边缘光：压到很低强度，侧后方贴着边缘刮高光
+const cyanRimLight = new THREE.DirectionalLight(0x00e5ff, 1.1);
+cyanRimLight.position.set(8, 2.5, -9);
+scene.add(cyanRimLight);
+
+// 第二道边缘光：后方偏左，只负责另一侧轮廓
+const backRimLight = new THREE.DirectionalLight(0x00e5ff, 0.7);
+backRimLight.position.set(-8, 2, -9.5);
+scene.add(backRimLight);
+
+// -----------------------------------------------------------------------------
+// Canvas 贴图：全部用 Canvas 2D 现画，不依赖任何外部图片
+// -----------------------------------------------------------------------------
+function createCanvas(width, height) {
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  return { canvas, ctx: canvas.getContext('2d') };
+}
+
+function finishTexture(canvas) {
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+// 后置主屏：录制界面（青取景框 + 十字线 + 电池 + 录制时间）
+function makeRecordScreenTexture() {
+  const W = 1000;
+  const H = 720;
+  const { canvas, ctx } = createCanvas(W, H);
+
+  const bg = ctx.createLinearGradient(0, 0, 0, H);
+  bg.addColorStop(0, '#071720');
+  bg.addColorStop(0.55, '#04121a');
+  bg.addColorStop(1, '#020a10');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+
+  // 扫描线
+  ctx.fillStyle = 'rgba(0, 229, 255, 0.045)';
+  for (let y = 0; y < H; y += 6) ctx.fillRect(0, y, W, 1);
+
+  // 四角取景括号
+  const m = 44;
+  const len = 96;
+  ctx.strokeStyle = 'rgba(0, 229, 255, 0.9)';
+  ctx.lineWidth = 6;
+  ctx.lineCap = 'square';
+  const corners = [[m, m, 1, 1], [W - m, m, -1, 1], [m, H - m, 1, -1], [W - m, H - m, -1, -1]];
+  for (const [x, y, sx, sy] of corners) {
+    ctx.beginPath();
+    ctx.moveTo(x + len * sx, y);
+    ctx.lineTo(x, y);
+    ctx.lineTo(x, y + len * sy);
+    ctx.stroke();
+  }
+
+  // 中央十字线
+  ctx.strokeStyle = 'rgba(0, 229, 255, 0.75)';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(W / 2 - 70, H / 2); ctx.lineTo(W / 2 - 18, H / 2);
+  ctx.moveTo(W / 2 + 18, H / 2); ctx.lineTo(W / 2 + 70, H / 2);
+  ctx.moveTo(W / 2, H / 2 - 70); ctx.lineTo(W / 2, H / 2 - 18);
+  ctx.moveTo(W / 2, H / 2 + 18); ctx.lineTo(W / 2, H / 2 + 70);
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(0, 229, 255, 0.5)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(W / 2 - 8, H / 2 - 8, 16, 16);
+
+  // 左上：REC
+  ctx.fillStyle = '#ff3b4a';
+  ctx.beginPath();
+  ctx.arc(m + 6, m + 130, 13, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#e8f7ff';
+  ctx.font = '600 44px "Segoe UI", "PingFang SC", sans-serif';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('REC', m + 34, m + 131);
+
+  // 右上：录制时间 + 电池
+  ctx.textAlign = 'right';
+  ctx.fillStyle = '#d8f4ff';
+  ctx.font = '600 52px "Consolas", "Segoe UI", monospace';
+  ctx.fillText('00:12:47', W - m - 96, m + 131);
+  // 电池图标
+  const bx = W - m - 92;
+  const by = m + 108;
+  ctx.strokeStyle = 'rgba(0, 229, 255, 0.95)';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(bx, by, 62, 34);
+  ctx.fillStyle = 'rgba(0, 229, 255, 0.95)';
+  ctx.fillRect(bx + 62, by + 10, 8, 14);
+  ctx.fillStyle = 'rgba(0, 229, 255, 0.85)';
+  ctx.fillRect(bx + 5, by + 5, 14, 24);
+  ctx.fillRect(bx + 23, by + 5, 14, 24);
+  ctx.fillStyle = 'rgba(0, 229, 255, 0.28)';
+  ctx.fillRect(bx + 41, by + 5, 14, 24);
+
+  // 左下：分辨率 / 帧率
+  ctx.textAlign = 'left';
+  ctx.fillStyle = 'rgba(0, 229, 255, 0.92)';
+  ctx.font = '600 46px "Consolas", "Segoe UI", monospace';
+  ctx.fillText('4K 60', m + 6, H - m - 96);
+  ctx.fillStyle = 'rgba(180, 220, 240, 0.68)';
+  ctx.font = '34px "Consolas", "Segoe UI", monospace';
+  ctx.fillText('ISO 100   1/120   f2.8', m + 6, H - m - 46);
+
+  // 右下：时间码条
+  ctx.textAlign = 'right';
+  ctx.fillStyle = 'rgba(0, 229, 255, 0.6)';
+  ctx.fillRect(W - m - 210, H - m - 56, 210, 3);
+
+  // 边框
+  ctx.strokeStyle = 'rgba(0, 229, 255, 0.32)';
+  ctx.lineWidth = 8;
+  ctx.strokeRect(4, 4, W - 8, H - 8);
+
+  return finishTexture(canvas);
+}
+
+// 前置屏：简单的参数 UI（所有文字严格收在 72px 安全边距内）
+function makeFrontScreenTexture() {
+  const S = 720;
+  const M = 72;                 // 安全边距
+  const { canvas, ctx } = createCanvas(S, S);
+
+  const bg = ctx.createRadialGradient(S * 0.5, S * 0.42, 40, S * 0.5, S * 0.5, S * 0.72);
+  bg.addColorStop(0, '#0a2028');
+  bg.addColorStop(1, '#02090f');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, S, S);
+
+  ctx.fillStyle = 'rgba(0, 229, 255, 0.04)';
+  for (let y = 0; y < S; y += 5) ctx.fillRect(0, y, S, 1);
+
+  // 标题行：基线压在安全边距内
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+  ctx.fillStyle = '#d9f6ff';
+  ctx.font = '600 34px "Consolas", "Segoe UI", monospace';
+  ctx.fillText('SELFIE', M, M);
+
+  // 右上角小状态点
+  ctx.fillStyle = '#ff3b4a';
+  ctx.beginPath();
+  ctx.arc(S - M - 8, M + 16, 8, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 方形取景框（内缩，留出边距）
+  const frameTop = M + 62;
+  const frameBottom = S - M - 76;
+  ctx.strokeStyle = 'rgba(0, 229, 255, 0.55)';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(M + 24, frameTop, S - 2 * (M + 24), frameBottom - frameTop);
+  ctx.strokeStyle = 'rgba(0, 229, 255, 0.28)';
+  ctx.lineWidth = 2;
+  const cy = (frameTop + frameBottom) / 2;
+  ctx.beginPath();
+  ctx.moveTo(S / 2 - 30, cy); ctx.lineTo(S / 2 + 30, cy);
+  ctx.moveTo(S / 2, cy - 30); ctx.lineTo(S / 2, cy + 30);
+  ctx.stroke();
+
+  // 底部两行参数，右对齐到安全边距
+  ctx.textBaseline = 'bottom';
+  ctx.textAlign = 'left';
+  ctx.fillStyle = 'rgba(200, 235, 250, 0.72)';
+  ctx.font = '24px "Consolas", "Segoe UI", monospace';
+  ctx.fillText('1.4"', M, S - M - 26);
+
+  ctx.textAlign = 'center';
+  ctx.fillStyle = 'rgba(0, 229, 255, 0.85)';
+  ctx.font = '26px "Consolas", "Segoe UI", monospace';
+  ctx.fillText('320 × 320', S / 2, S - M);
+
+  ctx.textAlign = 'right';
+  ctx.fillStyle = 'rgba(200, 235, 250, 0.72)';
+  ctx.font = '24px "Consolas", "Segoe UI", monospace';
+  ctx.fillText('750 nits', S - M, S - M - 26);
+
+  // 左右两侧的细刻度线，控制在安全边距内
+  ctx.strokeStyle = 'rgba(0, 229, 255, 0.4)';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(M - 24, cy - 70); ctx.lineTo(M - 4, cy - 70);
+  ctx.moveTo(M - 24, cy + 70); ctx.lineTo(M - 4, cy + 70);
+  ctx.moveTo(S - M + 24, cy - 70); ctx.lineTo(S - M + 4, cy - 70);
+  ctx.moveTo(S - M + 24, cy + 70); ctx.lineTo(S - M + 4, cy + 70);
+  ctx.stroke();
+
+  return finishTexture(canvas);
+}
+
+// 背景光晕：径向渐变（中心亮、边缘透明）——本轮已不再使用，保留工具函数备用
+function makeGlowTexture() {
+  const S = 1024;
+  const { canvas, ctx } = createCanvas(S, S);
+  const g = ctx.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2);
+  g.addColorStop(0, 'rgba(120, 230, 255, 0.85)');
+  g.addColorStop(0.18, 'rgba(40, 150, 210, 0.42)');
+  g.addColorStop(0.45, 'rgba(12, 60, 100, 0.18)');
+  g.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, S, S);
+  return finishTexture(canvas);
+}
+
+// -----------------------------------------------------------------------------
+// 材质：PBR 占位（金属度/粗糙度按视觉描述取值，无贴图）
+// -----------------------------------------------------------------------------
+const MAT = {
+  body:    new THREE.MeshStandardMaterial({
+    color: 0x1a1d24,      // 深空灰：哑光航空铝合金
+    roughness: 0.35,
+    metalness: 0.8,
+    envMapIntensity: 1.5,
+  }),
+  screen:  new THREE.MeshStandardMaterial({ color: 0x070a12, roughness: 0.1, metalness: 0.4, envMapIntensity: 1.6 }),
+  lensMetal: new THREE.MeshStandardMaterial({
+    color: 0x2b3037,
+    roughness: 0.3,
+    metalness: 0.95,
+    envMapIntensity: 1.8,
+  }),
+  lensGlass: new THREE.MeshStandardMaterial({
+    color: 0x050508,
+    roughness: 0.05,
+    metalness: 1.0,
+    transparent: true,
+    opacity: 0.8,
+    envMapIntensity: 3.0,
+  }),
+  lensCore: new THREE.MeshStandardMaterial({
+    color: 0x08060f,
+    emissive: 0x1a0b3a,   // 偏紫的深蓝反光
+    emissiveIntensity: 1.8,
+    roughness: 0.6,
+    metalness: 0.0,
+  }),
+  accent:  new THREE.MeshStandardMaterial({ color: ACCENT_RED, roughness: 0.35, metalness: 0.5 }),
+  base:    new THREE.MeshStandardMaterial({ color: 0x8b929b, roughness: 0.32, metalness: 0.85 }),
+  usb:     new THREE.MeshStandardMaterial({ color: 0x2a3038, roughness: 0.45, metalness: 0.35 }),
+};
+
+const device = new THREE.Group();
+device.name = 'DJI_Action4';
+scene.add(device);
+
+// -----------------------------------------------------------------------------
+// 机身：RoundedBoxGeometry 7.05 x 4.42 x 3.28，圆角半径 0.05、分段 4
+// （外形尺寸与中心点与原 BoxGeometry 完全一致，只把直角改成倒角）
+// -----------------------------------------------------------------------------
+const BODY_RADIUS = 0.05;
+const BODY_SEGMENTS = 4;
+
+const body = new THREE.Mesh(
+  new RoundedBoxGeometry(BODY_W, BODY_H, BODY_D, BODY_SEGMENTS, BODY_RADIUS),
+  MAT.body
+);
+body.name = 'body';
+body.position.set(0, 0, 0);
+device.add(body);
+
+// -----------------------------------------------------------------------------
+// 前置屏：正面左侧，2.1 x 2.1，(-1.2, 0.4, 1.64 + 0.01)
+// -----------------------------------------------------------------------------
+const frontScreen = new THREE.Mesh(
+  new THREE.BoxGeometry(2.1, 2.1, PANEL_T),
+  MAT.screen
+);
+frontScreen.name = 'frontScreen';
+frontScreen.position.set(-1.2, 0.4, HALF_D + 0.01);
+device.add(frontScreen);
+
+// 镜头组：金属外圈 + 极细红环 + 玻璃镜片 + 内部微光，整体作为一个顶层部件
+// 组本身在原点，子网格用绝对坐标，拆解与拾取逻辑不变。
+// -----------------------------------------------------------------------------
+const lensGroup = new THREE.Group();
+lensGroup.name = 'lensGroup';
+device.add(lensGroup);
+
+const LENS_CX = 1.6;
+const LENS_CY = 0.4;
+const LENS_CZ = HALF_D + 0.02;                 // 1.66，镜头筒中心
+const LENS_FACE = LENS_CZ + LENS_DEPTH / 2;    // 1.96，镜头端面
+const LENS_R = 1.2;                            // 外圈金属环半径
+
+// 深灰金属镜筒（开口圆筒，前端不封口，才能看到里面的玻璃与红环）
+const lensBarrel = new THREE.Mesh(
+  new THREE.CylinderGeometry(LENS_R, LENS_R, LENS_DEPTH, 96, 1, true),
+  MAT.lensMetal
+);
+lensBarrel.name = 'lensModule';
+lensBarrel.rotation.x = Math.PI / 2;
+lensBarrel.position.set(LENS_CX, LENS_CY, LENS_CZ);
+lensGroup.add(lensBarrel);
+
+// 镜筒前缘的金属倒角环（金属高光就靠它）
+const lensBezel = new THREE.Mesh(
+  new THREE.TorusGeometry(LENS_R, 0.055, 20, 128),
+  MAT.lensMetal
+);
+lensBezel.name = 'lensBezel';
+lensBezel.position.set(LENS_CX, LENS_CY, LENS_FACE - 0.02);
+lensGroup.add(lensBezel);
+
+// 极细红色装饰环（tube 0.01），卡在金属环内侧
+const lensAccent = new THREE.Mesh(
+  new THREE.TorusGeometry(LENS_R - 0.08, 0.01, 8, 160),
+  MAT.accent
+);
+lensAccent.name = 'lensAccent';
+lensAccent.position.set(LENS_CX, LENS_CY, LENS_FACE - 0.055);
+lensGroup.add(lensAccent);
+
+// 玻璃镜片：深邃蓝紫、半透明、强环境反射
+const lensGlass = new THREE.Mesh(
+  new THREE.CylinderGeometry(LENS_R - 0.14, LENS_R - 0.14, 0.05, 96, 1, false),
+  MAT.lensGlass
+);
+lensGlass.name = 'lensGlass';
+lensGlass.rotation.x = Math.PI / 2;
+lensGlass.position.set(LENS_CX, LENS_CY, LENS_FACE - 0.09);
+lensGroup.add(lensGlass);
+
+// 镜头深处的微光圆盘 + 极弱蓝色点光源，制造「内部有光电」的错觉
+const lensCore = new THREE.Mesh(
+  new THREE.CylinderGeometry(0.46, 0.46, 0.02, 48, 1, false),
+  MAT.lensCore
+);
+lensCore.name = 'lensCore';
+lensCore.rotation.x = Math.PI / 2;
+lensCore.position.set(LENS_CX, LENS_CY, LENS_FACE - 0.26);
+lensGroup.add(lensCore);
+
+const lensGlowLight = new THREE.PointLight(0x4a35c8, 1.4, 3.2, 2);
+lensGlowLight.position.set(LENS_CX, LENS_CY, LENS_FACE - 0.3);
+lensGroup.add(lensGlowLight);
+
+// -----------------------------------------------------------------------------
+// 后置屏：背面居中，5.0 x 3.6，(0, 0, -1.64 - 0.01)
+// -----------------------------------------------------------------------------
+const rearScreen = new THREE.Mesh(
+  new THREE.BoxGeometry(5.0, 3.6, PANEL_T),
+  MAT.screen
+);
+rearScreen.name = 'rearScreen';
+rearScreen.position.set(0, 0, -HALF_D - 0.01);
+device.add(rearScreen);
+
+// -----------------------------------------------------------------------------
+// 顶部录制键：压扁的圆柱 + 半球顶，下半段埋进机身，只在表面露出一点点圆润按键
+// （圆柱仍是顶层部件，半球与凹槽是它的子网格，拾取/拆解行为不变）
+// -----------------------------------------------------------------------------
+const recordButton = new THREE.Mesh(
+  new THREE.CylinderGeometry(0.55, 0.55, 0.12, 48, 1, false),
+  MAT.accent
+);
+recordButton.name = 'recordButton';
+recordButton.position.set(-1.8, HALF_H - 0.055, -0.3);
+device.add(recordButton);
+
+// 圆弧按键顶面：压扁的椭球，最宽处正好落在圆柱顶端 →
+// 侧面（竖直）与顶面（椭圆）在交线处相切，没有切饼一样的硬边
+const recordDome = new THREE.Mesh(
+  new THREE.SphereGeometry(0.55, 64, 32),
+  MAT.accent
+);
+recordDome.name = 'recordDome';
+recordDome.scale.set(1, 0.12, 1);
+recordDome.position.set(0, 0.06, 0);
+recordButton.add(recordDome);
+
+// 按键周围的凹陷槽，让它看起来是嵌进机身的
+const recordRecess = new THREE.Mesh(
+  new THREE.TorusGeometry(0.58, 0.022, 10, 72),
+  MAT.body
+);
+recordRecess.name = 'recordRecess';
+recordRecess.rotation.x = Math.PI / 2;
+recordRecess.position.set(0, 0.058, 0);
+recordButton.add(recordRecess);
+
+// -----------------------------------------------------------------------------
+// 底部磁吸底座：6.0 宽 x 0.6 高，中心 (0, -2.21 - 0.3, 0)
+// 深度未给定，取机身深度 3.28（与机身同深浅，保证共面装配）
+// -----------------------------------------------------------------------------
+const magneticBase = new THREE.Mesh(
+  new RoundedBoxGeometry(6.0, 0.6, BODY_D, BODY_SEGMENTS, BODY_RADIUS),
+  MAT.base
+);
+magneticBase.name = 'magneticBase';
+magneticBase.position.set(0, -HALF_H - 0.3, 0);
+device.add(magneticBase);
+
+// -----------------------------------------------------------------------------
+// 右侧 USB-C 仓盖：0.9 宽（沿 z）x 1.6 高（沿 y），贴右侧面 x = 3.525 + 0.01
+// y / z 未给定，取侧面几何中心 (0, 0, 0)
+// -----------------------------------------------------------------------------
+const usbDoor = new THREE.Mesh(
+  new THREE.BoxGeometry(USB_T, 1.6, 0.9),
+  MAT.usb
+);
+usbDoor.name = 'usbCDoor';
+usbDoor.position.set(HALF_W + 0.01, 0, 0);
+device.add(usbDoor);
+
+// -----------------------------------------------------------------------------
+// 屏幕贴图：Canvas 2D 现画的录制界面 / 参数 UI，贴到屏的两个朝外面。
+// BoxGeometry 材质顺序为 [+x, -x, +y, -y, +z, -z]，这里只换前后两面，
+// 侧边仍是原来的深色屏材质；几何尺寸与坐标完全不变。
+// -----------------------------------------------------------------------------
+const recordScreenTex = makeRecordScreenTexture();
+const frontScreenTex = makeFrontScreenTexture();
+
+const rearScreenMat = new THREE.MeshStandardMaterial({
+  map: recordScreenTex,
+  emissive: 0xffffff,
+  emissiveMap: recordScreenTex,
+  emissiveIntensity: 0.9,
+  roughness: 0.26,
+  metalness: 0.15,
+});
+const frontScreenMat = new THREE.MeshStandardMaterial({
+  map: frontScreenTex,
+  emissive: 0xffffff,
+  emissiveMap: frontScreenTex,
+  emissiveIntensity: 0.85,
+  roughness: 0.26,
+  metalness: 0.15,
+});
+const screenEdge = MAT.screen;
+rearScreen.material = [screenEdge, screenEdge, screenEdge, screenEdge, rearScreenMat, rearScreenMat];
+frontScreen.material = [screenEdge, screenEdge, screenEdge, screenEdge, frontScreenMat, frontScreenMat];
+
+// 屏幕玻璃层：一层高光反射的透明面 + 一层极细的青色网格，去掉「贴纸感」
+function makeScreenGridTexture() {
+  const S = 512;
+  const { canvas, ctx } = createCanvas(S, S);
+  ctx.clearRect(0, 0, S, S);
+  ctx.strokeStyle = 'rgba(0, 229, 255, 0.2)';
+  ctx.lineWidth = 1;
+  for (let i = 0; i <= S; i += 64) {
+    ctx.beginPath();
+    ctx.moveTo(i + 0.5, 0);
+    ctx.lineTo(i + 0.5, S);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(0, i + 0.5);
+    ctx.lineTo(S, i + 0.5);
+    ctx.stroke();
+  }
+  ctx.strokeStyle = 'rgba(0, 229, 255, 0.42)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(1, 1, S - 2, S - 2);
+
+  // 斜向玻璃高光
+  ctx.save();
+  ctx.translate(S * 0.5, S * 0.5);
+  ctx.rotate(-Math.PI / 4);
+  const sheen = ctx.createLinearGradient(-S * 0.6, 0, S * 0.6, 0);
+  sheen.addColorStop(0.28, 'rgba(255, 255, 255, 0)');
+  sheen.addColorStop(0.42, 'rgba(220, 245, 255, 0.10)');
+  sheen.addColorStop(0.5, 'rgba(255, 255, 255, 0.16)');
+  sheen.addColorStop(0.58, 'rgba(220, 245, 255, 0.08)');
+  sheen.addColorStop(0.72, 'rgba(255, 255, 255, 0)');
+  ctx.fillStyle = sheen;
+  ctx.fillRect(-S, -S, S * 2, S * 2);
+  ctx.restore();
+  return finishTexture(canvas);
+}
+
+const screenGridTex = makeScreenGridTexture();
+// 屏幕玻璃：略大于屏幕的反光薄片（opacity 0.15 / roughness 0.1 / metalness 0.9）
+const screenReflectMat = new THREE.MeshStandardMaterial({
+  color: 0xffffff,
+  transparent: true,
+  opacity: 0.15,
+  roughness: 0.1,
+  metalness: 0.9,
+  envMapIntensity: 1.6,
+  depthWrite: false,
+});
+const screenGridMat = new THREE.MeshBasicMaterial({
+  map: screenGridTex,
+  transparent: true,
+  opacity: 0.4,
+  depthWrite: false,
+  toneMapped: false,
+});
+
+function addScreenOverlay(mesh, width, height, sign) {
+  const glass = new THREE.Mesh(new THREE.PlaneGeometry(width * 1.04, height * 1.04), screenReflectMat);
+  glass.name = mesh.name + 'Glass';
+  glass.position.z = sign * 0.022;
+  if (sign < 0) glass.rotation.y = Math.PI;
+  glass.userData.noShell = true;
+  mesh.add(glass);
+
+  const grid = new THREE.Mesh(new THREE.PlaneGeometry(width, height), screenGridMat);
+  grid.name = mesh.name + 'Grid';
+  grid.position.z = sign * 0.014;
+  if (sign < 0) grid.rotation.y = Math.PI;
+  grid.userData.noShell = true;
+  mesh.add(grid);
+}
+
+addScreenOverlay(frontScreen, 2.1, 2.1, 1);
+addScreenOverlay(rearScreen, 5.0, 3.6, -1);
+
+// 所有零件投/接阴影
+device.traverse((o) => {
+  if (o.isMesh) {
+    o.castShadow = true;
+    o.receiveShadow = true;
+  }
+});
+
+// -----------------------------------------------------------------------------
+// 场景环境：纯黑反射地台 + 极淡星点（无网格、无发光，纯视觉，不参与零件坐标）
+// -----------------------------------------------------------------------------
+// 反射地台：near-black、roughness 0.2 / metalness 0.8，边缘交给雾融进背景
+const floor = new THREE.Mesh(
+  new THREE.PlaneGeometry(400, 400),
+  new THREE.MeshStandardMaterial({
+    color: 0x000000,
+    roughness: 0.2,
+    metalness: 0.8,
+    envMapIntensity: 0.12,
+  })
+);
+floor.name = 'floor';
+floor.rotation.x = -Math.PI / 2;
+floor.position.y = GROUND_Y - 0.002;
+floor.receiveShadow = true;
+scene.add(floor);
+
+// 星点：均匀撒在半径 90~150 的球壳上，低不透明度 + 固定随机种子保证可复现
+function makeStars(count) {
+  let seed = 20240514;
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) % 4294967296;
+    return seed / 4294967296;
+  };
+  const pos = new Float32Array(count * 3);
+  for (let i = 0; i < count; i++) {
+    const r = 90 + rand() * 60;
+    const theta = rand() * Math.PI * 2;
+    const phi = Math.acos(2 * rand() - 1);
+    pos[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+    pos[i * 3 + 1] = r * Math.cos(phi);
+    pos[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const mat = new THREE.PointsMaterial({
+    color: 0xc4d6f0,
+    size: 0.9,
+    sizeAttenuation: true,
+    transparent: true,
+    opacity: 0.34,
+    depthWrite: false,
+    fog: false,
+  });
+  const points = new THREE.Points(geo, mat);
+  points.name = 'stars';
+  return points;
+}
+scene.add(makeStars(7000));
+
+// -----------------------------------------------------------------------------
+// 相机取景：固定 3/4 俯视机位 (6, 5, 8)，同时看得到顶部按键、正面镜头、右侧接口
+// -----------------------------------------------------------------------------
+const DEFAULT_CAMERA_POS = new THREE.Vector3(6, 5, 8);
+
+camera.position.copy(DEFAULT_CAMERA_POS);
+camera.lookAt(0, 0, 0);
+
+const defaultCamPos = camera.position.clone();
+
+// -----------------------------------------------------------------------------
+// 轨道控制：阻尼 0.06、距离 [2, 12]、极角限位 [0.1, π-0.1]（禁止翻转）
+// -----------------------------------------------------------------------------
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.06;
+controls.minDistance = 2;
+controls.maxDistance = 12;
+controls.minPolarAngle = 0.1;
+controls.maxPolarAngle = Math.PI - 0.1;
+controls.target.set(0, 0, 0);
+controls.update();
+
+// 左右两侧各有一块 DOM（清单 200 / 面板 260），把渲染窗口横向偏移，
+// 让模型在 [200, 画布宽 - 260] 这段里水平居中：
+// 该区间中心 = (200 + W - 260) / 2 = W/2 - 30，所以整体左移 30 px。
+// Raycaster 读的是同一个投影矩阵，拾取不会错位。
+const VIEW_SHIFT_PX = 30;
+
+function updateViewOffset() {
+  camera.setViewOffset(innerWidth, innerHeight, VIEW_SHIFT_PX, 16, innerWidth, innerHeight);
+}
+updateViewOffset();
+
+// -----------------------------------------------------------------------------
+// 拆解内核：Raycaster 拾取顶层部件，沿预设 explodeDir 移出 1.2，
+// easeOutCubic 缓动、0.55 s；同一部件再点或点空白处归位
+// -----------------------------------------------------------------------------
+const EXPLODE_DIST = 1.2;        // 世界单位
+const EXPLODE_TIME = 0.55;       // 秒
+const SHELL_COLOR = 0x4a9eff;    // 加色壳颜色
+const SHELL_OPACITY = 0.3;       // 能量罩效果：比占位期更亮
+const SHELL_SCALE = 1.025;       // 壳基准放大，脉动 ±2% 叠加在其上
+const SHELL_PULSE = 0.02;
+const DRAG_THRESHOLD = 4;        // 像素：超过即判定为拖拽，不触发拆解
+
+// 预设拆解方向（单位向量）。机身为基准件，没有可去的方向，位移为 0：
+// 它仍然会亮壳并弹出参数，只是几何不动。
+const EXPLODE_DIR = {
+  body:         [0, 0, 0],
+  frontScreen:  [0, 0, 1],
+  lensGroup:    [0, 0, 1],
+  rearScreen:   [0, 0, -1],
+  recordButton: [0, 1, 0],
+  magneticBase: [0, -1, 0],
+  usbCDoor:     [1, 0, 0],
+};
+
+const partList = device.children.map((root) => ({
+  id: root.name,
+  root,
+  base: root.position.clone(),
+  dir: new THREE.Vector3(...(EXPLODE_DIR[root.name] || [0, 0, 0])).normalize(),
+  progress: 0,   // 0 = 归位，1 = 完全移出
+  target: 0,
+  shells: [],
+}));
+const partByRoot = new Map(partList.map((p) => [p.root, p]));
+
+// 清单里的「电源键」「电池」在场景中没有对应网格。为了不新增几何、也绝不另写
+// 一套拆解逻辑，它们同样是一个 part：root 是空节点、dir 为零 → 走同一个
+// selectPart / 同一套状态机，表现就是「亮清单 + 弹面板、几何不动」。
+const virtualParts = ['powerButton', 'battery'].map((id) => ({
+  id,
+  root: new THREE.Object3D(),
+  base: new THREE.Vector3(),
+  dir: new THREE.Vector3(),
+  progress: 0,
+  target: 0,
+  shells: [],
+}));
+
+const allParts = [...partList, ...virtualParts];
+const partById = new Map(allParts.map((p) => [p.id, p]));
+
+// -----------------------------------------------------------------------------
+// CSS2D 悬浮标签：作为部件子节点挂在 3D 位置，拆解时天然跟随；
+// 元素本身永远是屏幕对齐的（CSS2DRenderer 负责投影），
+// 标签卡片靠 CSS 往右上偏移，引线把卡片左端点连回部件上的锚点。
+// -----------------------------------------------------------------------------
+// 锚点都取在部件的外缘，卡片再按 side 往机身外侧偏，保证不压住模型主体；
+// 默认只露引线 + 圆点，选中时才展开文字卡片。
+const LABEL_SPECS = [
+  { id: 'body', name: '机身主体', info: '70.5 × 44.2 × 32.8 mm', anchor: [-2.4, 2.05, 1.3], side: 'ul' },
+  { id: 'lensGroup', name: '镜头模组', info: '1/1.3" CMOS · f/2.8 · 155°', anchor: [1.6, 1.62, 1.96], side: 'u' },
+  { id: 'frontScreen', name: '前置触摸屏', info: '1.4" · 320 × 320 · 750 nits', anchor: [0, 0.95, 0.03], side: 'u' },
+  { id: 'rearScreen', name: '后置主屏', info: '2.25" · 360 × 640 · 750 nits', anchor: [1.6, 1.5, -0.03], side: 'u' },
+  { id: 'recordButton', name: '录制键', info: '顶部大按键 · 拍照/录像切换', anchor: [0, 0.1, 0], side: 'u' },
+  { id: 'magneticBase', name: '磁吸底座', info: '磁吸 + 卡扣 · 90° 横竖拍', anchor: [-1.3, 0.3, 1.5], side: 'dl' },
+  { id: 'usbCDoor', name: '接口仓盖', info: 'USB-C · 充电 / 数据传输', anchor: [0.03, 0.6, 0.2], side: 'r' },
+];
+
+const labelEls = new Map();
+
+for (const spec of LABEL_SPECS) {
+  const part = partById.get(spec.id);
+  if (!part || !part.root) continue;
+  const el = document.createElement('div');
+  el.className = 'label3d';
+  el.dataset.partId = spec.id;
+  el.dataset.side = spec.side;
+  el.innerHTML =
+    '<span class="label-anchor"></span>' +
+    '<span class="label-leader"></span>' +
+    '<div class="label-card">' +
+    '<span class="label-dot"></span>' +
+    '<div class="label-text"><b></b><i></i></div>' +
+    '</div>';
+  el.querySelector('.label-text b').textContent = spec.name;
+  el.querySelector('.label-text i').textContent = spec.info;
+
+  const label = new CSS2DObject(el);
+  label.position.set(spec.anchor[0], spec.anchor[1], spec.anchor[2]);
+  part.root.add(label);
+  labelEls.set(spec.id, el);
+}
+
+// 加色壳：与部件共用几何的 BackSide 副本，挂在部件自身下面，随部件一起动。
+// 只新增壳层材质，绝不改部件自己的材质颜色。
+const shellMat = new THREE.MeshBasicMaterial({
+  color: SHELL_COLOR,
+  transparent: true,
+  opacity: SHELL_OPACITY,
+  side: THREE.BackSide,
+  depthWrite: false,
+  blending: THREE.AdditiveBlending,
+  toneMapped: false,   // 让能量罩保持高饱和的青蓝，不被 ACES 压灰
+});
+
+function ensureShells(part) {
+  if (part.shells.length) return;
+  const meshes = [];
+  part.root.traverse((o) => {
+    if (o.isMesh && !o.userData.isShell && !o.userData.noShell) meshes.push(o);
+  });
+  for (const mesh of meshes) {
+    const shell = new THREE.Mesh(mesh.geometry, shellMat);
+    shell.name = mesh.name + 'Shell';
+    shell.userData.isShell = true;
+    shell.castShadow = false;
+    shell.receiveShadow = false;
+    shell.visible = false;
+    shell.renderOrder = 2;
+    mesh.add(shell);
+    part.shells.push(shell);
+  }
+}
+
+let selectedPart = null;
+
+// 清单与 3D 选中状态的双向同步都收敛到这一个地方：
+// 3D 拾取、清单点击、重置按钮最终都调用 selectPart，再由它刷新高亮。
+function syncList(partId) {
+  for (const btn of listButtons) {
+    btn.classList.toggle('is-active', btn.dataset.partId === partId);
+  }
+  for (const [id, el] of labelEls) {
+    el.classList.toggle('is-active', id === partId);
+  }
+}
+
+// 拆解进度：单选择模型下「同时拆解数」最多是 1，做成累计已检视数才有意义
+const visitedParts = new Set();
+
+function updateProgress() {
+  const total = allParts.length;
+  document.getElementById('progress-value').textContent = `${visitedParts.size}/${total}`;
+  document.getElementById('progress-fill').style.width = `${(visitedParts.size / total) * 100}%`;
+}
+
+function selectPart(part) {
+  if (!part) {                                  // 点空白处：全部复位
+    if (selectedPart) selectedPart.target = 0;
+    selectedPart = null;
+    hidePanel();
+    syncList(null);
+    return;
+  }
+  if (selectedPart === part) {                  // 再次点击同一部件：归位
+    part.target = 0;
+    selectedPart = null;
+    hidePanel();
+    syncList(null);
+    return;
+  }
+  if (selectedPart) selectedPart.target = 0;    // 单选：上一个先归位
+  selectedPart = part;
+  ensureShells(part);
+  part.target = 1;
+  visitedParts.add(part.id);
+  updateProgress();
+  showPanel(part.id);
+  syncList(part.id);
+}
+
+const raycaster = new THREE.Raycaster();
+const pointerNDC = new THREE.Vector2();
+
+function pickPart(clientX, clientY) {
+  const rect = renderer.domElement.getBoundingClientRect();
+  pointerNDC.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+  pointerNDC.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+  raycaster.setFromCamera(pointerNDC, camera);
+  const hits = raycaster.intersectObjects(device.children, true);
+  if (!hits.length) return null;
+  let node = hits[0].object;
+  while (node.parent && node.parent !== device) node = node.parent;
+  return node.parent === device ? partByRoot.get(node) || null : null;
+}
+
+// pointerdown / pointerup 位移 > 4px 视为拖拽（交给 OrbitControls），不拆解
+let pressed = null;
+
+renderer.domElement.addEventListener('pointerdown', (event) => {
+  if (event.button !== 0) return;
+  pressed = { x: event.clientX, y: event.clientY, id: event.pointerId };
+});
+
+function onPointerUp(event) {
+  if (!pressed || event.pointerId !== pressed.id) {
+    pressed = null;
+    return;
+  }
+  const dx = event.clientX - pressed.x;
+  const dy = event.clientY - pressed.y;
+  pressed = null;
+  if (Math.hypot(dx, dy) > DRAG_THRESHOLD) return;
+  selectPart(pickPart(event.clientX, event.clientY));
+}
+
+renderer.domElement.addEventListener('pointerup', onPointerUp);
+renderer.domElement.addEventListener('pointercancel', () => { pressed = null; });
+
+// -----------------------------------------------------------------------------
+// 信息面板数据：按规格逐条录入，单位与措辞保持原样，一条一行不合并
+// -----------------------------------------------------------------------------
+const PART_INFO = {
+  body: {
+    title: '机身主体 Body',
+    rows: [
+      ['尺寸', '70.5 × 44.2 × 32.8 mm'],
+      ['重量', '145 g'],
+      ['防水', '裸机防水 18 m'],
+      ['材质', '工程塑料 + 金属框架'],
+    ],
+  },
+  frontScreen: {
+    title: '前置触摸屏 Front Screen',
+    rows: [
+      ['屏幕尺寸', '1.4 英寸'],
+      ['像素密度', '323 ppi'],
+      ['分辨率', '320 × 320'],
+      ['亮度', '750 nits'],
+      ['取景', '支持自拍取景'],
+    ],
+  },
+  rearScreen: {
+    title: '后置主屏 Rear Screen',
+    rows: [
+      ['屏幕尺寸', '2.25 英寸'],
+      ['像素密度', '326 ppi'],
+      ['分辨率', '360 × 640'],
+      ['亮度', '750 nits'],
+      ['触控', '支持湿手触控'],
+    ],
+  },
+  lensGroup: {
+    title: '镜头模组 Lens Module',
+    rows: [
+      ['传感器', '1/1.3 英寸 CMOS'],
+      ['光圈', 'f/2.8'],
+      ['视场角', '155°'],
+      ['最近对焦', '0.4 m'],
+      ['滤镜', '内置螺纹可换滤镜'],
+    ],
+  },
+  recordButton: {
+    title: '录制 / 快门键 Record Button',
+    rows: [
+      ['位置形态', '顶部大按键'],
+      ['功能', '拍照/录像切换'],
+      ['密封', '密封硅胶圈防水'],
+    ],
+  },
+  powerButton: {
+    title: '电源 / 模式键 Power Button',
+    rows: [
+      ['位置', '机身左侧'],
+      ['功能', '开关机/模式切换'],
+    ],
+  },
+  magneticBase: {
+    title: '磁吸快拆底座 Magnetic Base',
+    rows: [
+      ['结构', '磁吸 + 卡扣'],
+      ['兼容', '兼容 DJI 快拆生态'],
+      ['旋转', '支持横竖拍 90° 旋转'],
+    ],
+  },
+  usbCDoor: {
+    title: '接口仓盖 USB Door',
+    rows: [
+      ['接口', 'USB-C'],
+      ['功能', '充电 / 数据传输'],
+      ['结构', '推拉式可拆卸'],
+      ['防护', '密封圈防护'],
+    ],
+  },
+  battery: {
+    title: '电池 Battery',
+    rows: [
+      ['容量', '1770 mAh'],
+      ['类型', '耐低温锂电池'],
+      ['工作温度', '-20°C 正常工作'],
+      ['续航', '1080p 续航约 160 分钟'],
+    ],
+  },
+};
+
+// 左侧清单（顺序按规格）：每项都只是 selectPart 的入口，不另写拆解逻辑
+const LIST_ITEMS = [
+  { id: 'body', label: '机身主体' },
+  { id: 'frontScreen', label: '前置屏' },
+  { id: 'rearScreen', label: '后置屏' },
+  { id: 'lensGroup', label: '镜头模组' },
+  { id: 'recordButton', label: '录制键' },
+  { id: 'powerButton', label: '电源键' },
+  { id: 'magneticBase', label: '磁吸底座' },
+  { id: 'usbCDoor', label: '接口仓盖' },
+  { id: 'battery', label: '电池' },
+];
+
+const listRoot = document.getElementById('part-list');
+const listButtons = LIST_ITEMS.map(({ id, label }) => {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.dataset.partId = id;
+  button.textContent = label;
+  button.addEventListener('click', () => selectPart(partById.get(id)));
+  listRoot.append(button);
+  return button;
+});
+
+// 面板顶部强调标签 + 底部进度条初值，数量都取真实部件数
+document.getElementById('panel-tag').textContent = `${allParts.length} 部件`;
+updateProgress();
+
+const panel = document.getElementById('panel');
+const panelTitle = panel.querySelector('.panel-title');
+const panelRows = panel.querySelector('.panel-rows');
+
+function showPanel(partId) {
+  const info = PART_INFO[partId] || { title: partId, rows: [] };
+  panelTitle.textContent = info.title;
+  panelRows.replaceChildren();
+  for (const [key, value] of info.rows) {
+    const item = document.createElement('li');
+    const k = document.createElement('span');
+    k.className = 'k';
+    k.textContent = key;
+    const v = document.createElement('span');
+    v.className = 'v';
+    v.textContent = value;
+    item.append(k, v);
+    panelRows.append(item);
+  }
+  panel.classList.add('is-open');
+  panel.setAttribute('aria-hidden', 'false');
+}
+
+function hidePanel() {
+  panel.classList.remove('is-open');
+  panel.setAttribute('aria-hidden', 'true');
+}
+
+document.getElementById('panel-close').addEventListener('click', hidePanel);
+
+// 右下角「重置视角」：相机归位、target 归零、部件全部回位、壳层清除、面板关闭、清单取消高亮
+function resetView() {
+  for (const part of allParts) {
+    part.target = 0;
+    part.progress = 0;
+    if (part.root) part.root.position.copy(part.base);
+    for (const shell of part.shells) shell.visible = false;
+  }
+  selectedPart = null;
+  hidePanel();
+  syncList(null);
+  visitedParts.clear();
+  updateProgress();
+  camera.position.copy(defaultCamPos);
+  controls.target.set(0, 0, 0);
+  controls.update();
+}
+
+document.getElementById('reset-view').addEventListener('click', resetView);
+
+// -----------------------------------------------------------------------------
+// 动画循环：拆解位移（easeOutCubic）+ 壳层脉动 ±2% + 轨道阻尼
+// -----------------------------------------------------------------------------
+const easeOutCubic = (t) => 1 - Math.pow(1 - t, 3);
+const clock = new THREE.Clock();
+
+function updateParts(dt) {
+  const step = dt / EXPLODE_TIME;
+  for (const part of partList) {
+    if (part.progress !== part.target) {
+      part.progress = part.target > part.progress
+        ? Math.min(part.target, part.progress + step)
+        : Math.max(part.target, part.progress - step);
+      const eased = easeOutCubic(part.progress);
+      part.root.position.copy(part.base).addScaledVector(part.dir, EXPLODE_DIST * eased);
+    }
+    const shellVisible = part.progress > 0.0001;
+    for (const shell of part.shells) shell.visible = shellVisible;
+  }
+}
+
+function updateShells(elapsed) {
+  const scale = SHELL_SCALE * (1 + SHELL_PULSE * Math.sin(elapsed * 4));
+  for (const part of partList) {
+    for (const shell of part.shells) {
+      if (shell.visible) shell.scale.setScalar(scale);
+    }
+  }
+}
+
+renderer.setAnimationLoop(() => {
+  const dt = Math.min(clock.getDelta(), 0.05);
+  updateParts(dt);
+  updateShells(clock.elapsedTime);
+  controls.update();
+  renderer.render(scene, camera);
+  labelRenderer.render(scene, camera);   // CSS2D 标签每帧跟着相机重新投影
+});
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  updateViewOffset();
+  renderer.setSize(innerWidth, innerHeight);
+  labelRenderer.setSize(innerWidth, innerHeight);
+});
+
+// 调试用：仅此一处全局导出，方便在控制台核对坐标/尺寸/状态，不影响场景内容
+window.__DJI_ACTION4__ = {
+  scene, camera, renderer, device, controls,
+  partList, allParts, partById, virtualParts,
+  selectPart, pickPart, resetView,
+};
+</script>
+</body>
+</html>
